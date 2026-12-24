@@ -266,7 +266,8 @@ class Portal:
             assets = os.path.join(jd, "assets.csv")
             try:
                 res = run_audit([os.path.join(jd, "logs")], org=opts["org"], lang=opts["lang"], sanctioned=opts["sanctioned"],
-                                anonymize=opts["anonymize"], tz=opts["tz"], assets_path=assets if os.path.exists(assets) else None)
+                                anonymize=opts["anonymize"], tz=opts["tz"], assets_path=assets if os.path.exists(assets) else None,
+                                pseudonymized=opts.get("agent", False))
                 for f in res["quality"]["files"]:
                     f["name"] = os.path.basename(f["name"])
                 write_outputs(res, os.path.join(jd, "out"))
@@ -352,7 +353,11 @@ td a.del{color:#b3261e;font-weight:400}.pill{display:inline-block;border-radius:
 <label data-i="pass"></label><input type="password" id="lp" autocomplete="current-password" required>
 <button data-i="signin"></button><p id="lerr" class="err"></p></form><p class="hint" data-i="private"></p></div>
 <div id="app" hidden>
-<div class="card"><h2 data-i="new"></h2><div id="drop"><b data-i="drop"></b><div class="hint" data-i="formats"></div></div>
+<div class="card" id="agentcard"><h2 data-i="ag_t"></h2><p style="margin:0 0 10px" data-i="ag_p"></p>
+<ol style="margin:0 0 10px;padding-left:20px"><li style="display:list-item;border:0"><a href="/agent/shadowai-agent.pyz" data-i="ag_dl" style="color:#257de0;font-weight:600"></a></li>
+<li style="display:list-item;border:0"><span data-i="ag_run" style="color:#191919"></span><pre id="agcmd" style="background:#10233f;color:#e6edf7;padding:10px 12px;border-radius:6px;overflow:auto;margin:6px 0 0;font-size:13px"></pre></li></ol>
+<p class="hint" data-i="ag_h"></p></div>
+<div class="card"><h2 data-i="new"></h2><p class="hint" style="margin:-6px 0 12px" data-i="new_h"></p><div id="drop"><b data-i="drop"></b><div class="hint" data-i="formats"></div></div>
 <input type="file" id="pick" multiple hidden><ul id="files"></ul>
 <div class="grid" style="margin-top:16px">
 <div id="clientbox" hidden><label data-i="client"></label><select id="client"></select></div>
@@ -366,14 +371,18 @@ td a.del{color:#b3261e;font-weight:400}.pill{display:inline-block;border-radius:
 <th data-i="state"></th><th data-i="result"></th><th></th></tr></thead><tbody id="jobs"></tbody></table><p class="hint" id="none" data-i="none"></p></div>
 </div></div><script nonce="__NONCE__">
 const TXT={en:{signin:"Sign in",user:"User",pass:"Password",out:"Sign out",private:"Private access. Each organisation sees only its own uploads and reports.",
-new:"New audit",drop:"Drop log files here or click to choose",formats:"Any format: syslog, key=value, CEF, LEEF, JSON, W3C, Squid, Zeek, Palo Alto, FortiGate, ASA, DNS, delimited exports, .gz / .zip / .tar / .xlsx",
+ag_t:"Recommended: analyse with the local agent",ag_p:"The agent reads the logs on your own computer, replaces every user, IP address and device with a token, and sends only that. This portal never receives names or internal addresses. The agent then builds the report with real names on your computer.",
+ag_dl:"Download the agent (needs Python 3.10 or newer)",ag_run:"Run it where the log files are:",ag_h:"Reports sent by the agent show tokens here, marked “tokens only”. The token table stays in identity_key.csv on your computer.",
+new_h:"Alternative: upload the original log files. They reach this server with names and addresses, and are deleted when the analysis ends.",tok:"tokens only",new:"Upload log files directly",drop:"Drop log files here or click to choose",formats:"Any format: syslog, key=value, CEF, LEEF, JSON, W3C, Squid, Zeek, Palo Alto, FortiGate, ASA, DNS, delimited exports, .gz / .zip / .tar / .xlsx",
 client:"Client",orgcol:"Organisation",lv:{critical:"CRITICAL",high:"HIGH",moderate:"MODERATE",low:"LOW"},org:"Organisation name on the report",tz:"Timezone",sanc:"Approved AI tools (comma separated)",assets:"Directory CSV (optional)",
 anon:"Pseudonymise users and IP addresses",go:"Upload and run audit",privacy:"Files travel encrypted. Uploaded logs are deleted from the server as soon as the analysis ends; reports are deleted after {d} days.",
 up:"Uploading",queued:"Queued",running:"Analysing",done:"Done",error:"Failed",uploading:"Uploading",reports:"Reports",date:"Date",state:"Status",result:"Result",
 toobig:"These files exceed the limit of {g} GB per audit. Compress them (.gz or .zip) or send fewer days.",none:"No reports yet.",html:"Open report",xlsx:"Excel",json:"JSON",md:"Summary",del:"Delete",confirm:"Delete this report permanently?",
 res:"{p} people / devices · {s} AI services · {f} findings · exposure {e}",bad:"Wrong user or password.",locked:"Too many attempts. Try again in 15 minutes."},
 es:{signin:"Iniciar sesión",user:"Usuario",pass:"Contraseña",out:"Cerrar sesión",private:"Acceso privado. Cada organización ve solo sus propias cargas e informes.",
-new:"Nueva auditoría",drop:"Suelte aquí los archivos de log o haga clic para elegir",formats:"Cualquier formato: syslog, clave=valor, CEF, LEEF, JSON, W3C, Squid, Zeek, Palo Alto, FortiGate, ASA, DNS, exportaciones delimitadas, .gz / .zip / .tar / .xlsx",
+ag_t:"Recomendado: analizar con el agente local",ag_p:"El agente lee los logs en su propio computador, reemplaza cada usuario, dirección IP y equipo por un token, y envía solo eso. Este portal nunca recibe nombres ni direcciones internas. Luego el agente arma el informe con los nombres reales en su computador.",
+ag_dl:"Descargar el agente (requiere Python 3.10 o superior)",ag_run:"Ejecútelo donde están los archivos de log:",ag_h:"Los informes enviados por el agente muestran tokens aquí, marcados “solo tokens”. La tabla de tokens queda en identity_key.csv en su computador.",
+new_h:"Alternativa: cargar los archivos de log originales. Llegan a este servidor con nombres y direcciones, y se eliminan al terminar el análisis.",tok:"solo tokens",new:"Cargar archivos de log directamente",drop:"Suelte aquí los archivos de log o haga clic para elegir",formats:"Cualquier formato: syslog, clave=valor, CEF, LEEF, JSON, W3C, Squid, Zeek, Palo Alto, FortiGate, ASA, DNS, exportaciones delimitadas, .gz / .zip / .tar / .xlsx",
 client:"Cliente",orgcol:"Organización",lv:{critical:"CRÍTICA",high:"ALTA",moderate:"MODERADA",low:"BAJA"},org:"Nombre de la organización en el informe",tz:"Zona horaria",sanc:"Herramientas de IA aprobadas (separadas por coma)",assets:"CSV de directorio (opcional)",
 anon:"Seudonimizar usuarios y direcciones IP",go:"Cargar y ejecutar auditoría",privacy:"Los archivos viajan cifrados. Los logs cargados se eliminan del servidor apenas termina el análisis; los informes se eliminan después de {d} días.",
 up:"Cargando",queued:"En cola",running:"Analizando",done:"Listo",error:"Falló",uploading:"Cargando",reports:"Informes",date:"Fecha",state:"Estado",result:"Resultado",
@@ -382,12 +391,12 @@ res:"{p} personas / equipos · {s} servicios de IA · {f} hallazgos · exposici�
 const $=id=>document.getElementById(id);let files=[],me=null,timer=null,L=TXT.en;
 const H={"Content-Type":"application/json","X-Requested-With":"shadowai"};
 function tr(){L=TXT[$("lang").value];document.querySelectorAll("[data-i]").forEach(e=>e.textContent=L[e.dataset.i]);
-if(me)$("privacy").textContent=L.privacy.replace("{d}",me.retention_days);if(me)jobs()}
+if(me)$("agcmd").textContent=`python3 shadowai-agent.pyz ${location.origin} /path/to/logs --user ${me.user} --lang ${$("lang").value}`;if(me)$("privacy").textContent=L.privacy.replace("{d}",me.retention_days);if(me)jobs()}
 $("lang").value=(navigator.language||"en").startsWith("es")?"es":"en";$("lang").onchange=tr;
 async function api(path,body){const r=await fetch(path,{method:body===undefined?"GET":"POST",headers:H,body:body===undefined?undefined:JSON.stringify(body)});
 let j={};try{j=await r.json()}catch(e){}if(r.status===401&&path!=="/api/login"){show(null);throw new Error("")}if(!r.ok)throw new Error(j.error||"error");return j}
 function show(m){me=m;$("login").hidden=!!m;$("app").hidden=!m;$("out").hidden=!m;$("who").textContent=m?m.name:"";clearInterval(timer);if(!m)return;
-$("lang").value=m.lang==="es"?"es":"en";$("org").value=m.admin?"":m.name;$("clientbox").hidden=!m.admin;
+$("lang").value=m.lang==="es"?"es":"en";$("org").value=m.admin?"":m.name;$("clientbox").hidden=!m.admin;$("agentcard").hidden=m.admin;
 document.querySelectorAll(".adm").forEach(e=>e.hidden=!m.admin);const c=$("client");c.textContent="";
 (m.clients||[]).forEach(x=>{const o=document.createElement("option");o.value=x.cid;o.textContent=x.name;c.appendChild(o)});
 c.onchange=()=>{$("org").value=c.selectedOptions[0]?c.selectedOptions[0].textContent:""};if(m.admin)c.onchange();
@@ -414,6 +423,7 @@ function cell(tr,text){const td=document.createElement("td");if(text!==undefined
 async function jobs(){let list;try{list=(await api("/api/jobs")).jobs}catch(e){return}const tb=$("jobs");tb.textContent="";$("none").hidden=list.length>0;
 for(const j of list){const r=document.createElement("tr");cell(r,new Date(j.created*1000).toLocaleString());const c=cell(r,j.client);c.hidden=!me.admin;cell(r,j.org||"");
 const s=cell(r);const p=document.createElement("span");p.className="pill "+j.status;p.textContent=L[j.status]||j.status;s.appendChild(p);
+if(j.agent){const g=document.createElement("span");g.className="pill";g.style.marginLeft="6px";g.textContent=L.tok;s.appendChild(g)}
 const res=cell(r);if(j.status==="done")res.textContent=L.res.replace("{p}",j.ai_identities).replace("{s}",j.services).replace("{f}",j.findings).replace("{e}",L.lv[j.exposure]||"-");
 if(j.status==="error")res.textContent=j.error||"";const a=cell(r);a.style.whiteSpace="nowrap";
 if(j.status==="done")for(const k of ["html","xlsx","json","md"]){const l=document.createElement("a");l.href=`/r/${j.cid}/${j.id}/${j.files[k]}`;l.target="_blank";l.rel="noopener";l.textContent=L[k];a.appendChild(l)}
@@ -421,6 +431,27 @@ if(j.status==="done"||j.status==="error"){const x=document.createElement("a");x.
 x.onclick=async()=>{if(confirm(L.confirm)){await api("/api/delete",{cid:j.cid,job:j.id});jobs()}};a.appendChild(x)}tb.appendChild(r)}}
 tr();api("/api/me").then(show).catch(()=>show(null));
 </script></body></html>"""
+
+
+_AGENT = None
+
+
+def agent_archive():
+    """The package as one runnable file: python3 shadowai-agent.pyz PORTAL LOGS..."""
+    global _AGENT
+    if _AGENT is None:
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        buf.write(b"#!/usr/bin/env python3\n")
+        pkg = os.path.dirname(os.path.abspath(__file__))
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for name in sorted(os.listdir(pkg)):
+                if name.endswith(".py") and name not in ("portal.py", "server.py", "demo.py"):
+                    zf.write(os.path.join(pkg, name), "shadowai/" + name)
+            zf.writestr("__main__.py", "import sys\nfrom shadowai.agent import main\nsys.exit(main())\n")
+        _AGENT = buf.getvalue()
+    return _AGENT
 
 
 def make_handler(portal: Portal):
@@ -484,7 +515,7 @@ def make_handler(portal: Portal):
 
         def _view(self, meta):
             _, owner = store.by_cid(meta["cid"])
-            keep = ("id", "cid", "created", "status", "org", "error", "lines", "ai_identities", "services", "findings", "exposure", "bytes")
+            keep = ("id", "cid", "created", "status", "org", "error", "agent", "lines", "ai_identities", "services", "findings", "exposure", "bytes")
             return dict({k: meta[k] for k in keep if k in meta}, client=owner["name"] if owner else "", files=OUT_NAMES)
 
         # ---- GET
@@ -501,6 +532,10 @@ def make_handler(portal: Portal):
                 return self._send(401, {"error": "sign in required"})
             if path == "/api/me":
                 return self._send(200, self._me(user, acct))
+            if path == "/agent/shadowai-agent.pyz":
+                store.audit("agent_downloaded", user, self._ip())
+                return self._send(200, agent_archive(), "application/octet-stream",
+                                  {"Content-Disposition": 'attachment; filename="shadowai-agent.pyz"'})
             if path == "/api/jobs":
                 cids = [a["cid"] for a in store.accounts().values()] if acct["admin"] else [acct["cid"]]
                 metas = [m for cid in cids for m in store.jobs(cid)]
@@ -632,8 +667,11 @@ def make_handler(portal: Portal):
                 _, owner = store.by_cid(cid)
                 opts = {"org": (str(body.get("org") or "").strip() or owner["name"])[:120], "lang": "es" if body.get("lang") == "es" else "en",
                         "tz": (str(body.get("tz") or "").strip()[:64] or None), "anonymize": bool(body.get("anonymize")),
-                        "sanctioned": [s.strip()[:80] for s in str(body.get("sanctioned", "")).split(",") if s.strip()][:50]}
-                store.update(cid, job, status="queued", org=opts["org"])
+                        "sanctioned": [s.strip()[:80] for s in str(body.get("sanctioned", "")).split(",") if s.strip()][:50],
+                        "agent": bool(body.get("agent"))}
+                if opts["agent"]:
+                    opts["anonymize"] = False           # identities are already tokens; hashing again would break the client's key
+                store.update(cid, job, status="queued", org=opts["org"], agent=opts["agent"])
                 portal.queue.put((cid, job, opts))
                 store.audit("analysis_queued", user, ip, cid=cid, job=job)
                 return self._send(200, {"ok": True})

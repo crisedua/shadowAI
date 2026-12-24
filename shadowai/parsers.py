@@ -37,6 +37,37 @@ class Event:
 
 
 # ---------------------------------------------------------------------------------------
+# Agent bundle: events already parsed and pseudonymised on the client's machine (see agent.py)
+# ---------------------------------------------------------------------------------------
+BUNDLE_PREFIX = '{"sa":1'
+BUNDLE_FIELDS = {"s": "src", "u": "user", "d": "device", "h": "host", "i": "dst_ip", "p": "port", "pa": "path", "m": "method",
+                 "ap": "app", "c": "category", "ua": "ua"}
+
+
+def bundle_event(line):
+    """Decode one bundle line into an Event, or None when it is malformed."""
+    from datetime import datetime
+    try:
+        obj = json.loads(line)
+        ev = Event()
+        if obj.get("t"):
+            ev.ts = datetime.fromisoformat(obj["t"])
+        for short, name in BUNDLE_FIELDS.items():
+            value = obj.get(short)
+            if value is not None:
+                setattr(ev, name, str(value)[:600])
+        ev.action = obj.get("a") if obj.get("a") in ("allowed", "blocked", "observed") else "observed"
+        ev.sent, ev.rcvd, ev.total = int(obj.get("o") or 0), int(obj.get("r") or 0), int(obj.get("tot") or 0)
+        ev.kind = str(obj.get("k") or "flow")[:12]
+        ev.fmt = str(obj.get("f") or "bundle")[:40]
+        if obj.get("an"):
+            ev.answers = [str(x)[:64] for x in obj["an"][:64]]
+        return ev
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+# ---------------------------------------------------------------------------------------
 # Field-name aliases (keys are compared lowercase with non-alphanumerics removed)
 # ---------------------------------------------------------------------------------------
 ALIASES = {
@@ -793,6 +824,17 @@ class LogParser:
                     zeek_path = line.split(zeek_sep)[-1].strip()
                 continue
             stripped = line.strip()
+            if stripped.startswith(BUNDLE_PREFIX):
+                first_content = False
+                ev = bundle_event(stripped)
+                if ev is None:
+                    stats.unparsed += 1
+                else:
+                    stats.parsed += 1
+                    stats.events += 1
+                    stats.formats[ev.fmt] = stats.formats.get(ev.fmt, 0) + 1
+                    yield ev
+                continue
             # ---- whole-document JSON --------------------------------------------
             if first_content:
                 first_content = False

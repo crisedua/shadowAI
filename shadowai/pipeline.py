@@ -12,7 +12,7 @@ from .timeparse import set_timezone
 
 
 def run_audit(paths, org="", lang="en", sanctioned=(), anonymize=False, tz=None, assets_path=None,
-              catalog_extra=None, progress=None, date_order="auto"):
+              catalog_extra=None, progress=None, date_order="auto", pseudonymized=False):
     set_timezone(tz)
     catalog = Catalog(catalog_extra)
     analyzer = Analyzer(catalog, sanctioned=sanctioned, anonymize=anonymize, org=org, assets=Assets(assets_path))
@@ -37,6 +37,8 @@ def run_audit(paths, org="", lang="en", sanctioned=(), anonymize=False, tz=None,
     if analyzer.deferred_dropped:
         warnings.append(f"{analyzer.deferred_dropped:,} IP-only flows exceeded the correlation buffer and were not attributed")
     res = analyzer.finalize({"lang": lang, "tz": tz or "UTC", "elapsed_s": round(time.time() - started, 1)})
+    if pseudonymized:                       # identities were replaced by tokens before the logs reached this machine
+        res["meta"]["anonymized"] = True
     formats = {}
     for f in files:
         for name, n in f["formats"].items():

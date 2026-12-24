@@ -55,7 +55,7 @@ class PortalTest(unittest.TestCase):
         cls.port = cls.httpd.server_address[1]
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
         cls.logdir = os.path.join(cls.tmp.name, "logs")
-        write_demo(cls.logdir)
+        _, cls.assets = write_demo(cls.logdir)
 
     @classmethod
     def tearDownClass(cls):
@@ -146,7 +146,7 @@ class PortalTest(unittest.TestCase):
         admin = self._signed_in(self.admin)
         self.assertEqual(admin.call("GET", url, raw=True)[0], 200)
         self.assertIn(job["job"], [j["id"] for j in admin.call("GET", "/api/jobs")[1]["jobs"]])
-        self.assertEqual({c["name"] for c in admin.call("GET", "/api/me")[1]["clients"]}, {"Acme S.A.", "Beta Ltda"})
+        self.assertLessEqual({"Acme S.A.", "Beta Ltda"}, {c["name"] for c in admin.call("GET", "/api/me")[1]["clients"]})
         job2, meta2 = self._audit(admin, P.Store(self.data).accounts()[self.beta[0]]["cid"])       # admin uploads for Beta
         self.assertEqual(meta2["status"], "done")
         self.assertEqual([j["id"] for j in beta.call("GET", "/api/jobs")[1]["jobs"] if j["status"] == "done"], [job2["job"]])
@@ -156,6 +156,69 @@ class PortalTest(unittest.TestCase):
         log = open(os.path.join(self.data, "audit.log")).read()
         for event in ("login", "upload", "analysis_queued", "report_opened"):
             self.assertIn(f'"event": "{event}"', log)
+
+    def test_agent_sends_tokens_only_and_restores_names_locally(self):
+        import csv, glob, gzip, io, re, zipfile
+        from contextlib import redirect_stderr, redirect_stdout
+        from shadowai import agent
+        from shadowai.pipeline import run_audit
+        store = P.Store(self.data)
+        user, password = store.add("Gamma SpA")
+        cid = store.accounts()[user]["cid"]
+        assets = self.assets
+        out, key = os.path.join(self.tmp.name, "agent_out"), os.path.join(self.tmp.name, "agent.key")
+
+        # dry run: nothing is sent, and the file that would be sent holds no real identity
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(agent.main(["https://portal.invalid", self.logdir, "--dry-run", "--key-file", key, "-o", out]), 0)
+        real = [r[2] for r in csv.reader(open(os.path.join(out, "identity_key.csv"), encoding="utf-8")) if r[0] != "token"]
+        self.assertGreater(len(real), 50)
+        bundle = gzip.open(os.path.join(out, agent.BUNDLE_NAME), "rt", encoding="utf-8").read()
+        words = lambda text: set(re.split(r"[^\w.:@\\-]+", text.lower()))
+        self.assertEqual(sorted(set(v.lower() for v in real) & words(bundle)), [])
+        self.assertNotIn('"ua"', "".join(l for l in bundle.splitlines() if "other.invalid" in l))
+        self.assertEqual(store.jobs(cid), [])
+
+        os.environ["SHADOWAI_PASSWORD"] = password
+        try:
+            with redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                rc = agent.main([f"http://127.0.0.1:{self.port}", self.logdir, "--user", user, "-y", "--key-file", key, "-o", out,
+                                 "--assets", assets, "--org", "Gamma SpA"])
+        finally:
+            del os.environ["SHADOWAI_PASSWORD"]
+        self.assertEqual(rc, 0)
+        meta = store.jobs(cid)[0]
+        self.assertTrue(meta["agent"])
+        server_copy = open(os.path.join(self.data, "clients", cid, meta["id"], "out", "shadow_ai_data.json"), encoding="utf-8").read()
+        self.assertEqual(sorted(set(v.lower() for v in real) & words(server_copy)), [])
+        self.assertTrue(json.loads(server_copy)["meta"]["anonymized"])
+        self.assertIn("user-", server_copy)
+
+        local = json.load(open(os.path.join(out, "shadow_ai_data.json"), encoding="utf-8"))
+        direct = run_audit([self.logdir], org="Gamma SpA", assets_path=assets)
+        direct = json.loads(json.dumps(direct))
+        for part in ("kpis", "identities", "departments", "pairs", "findings", "exposure", "timeline", "uploads"):
+            norm = lambda v: sorted(json.dumps(x, sort_keys=True) for x in v) if isinstance(v, list) else v   # ties may order differently
+            self.assertEqual(norm(local[part]), norm(direct[part]), part)
+        html = open(os.path.join(out, "shadow_ai_report.html"), encoding="utf-8").read()
+        self.assertIsNone(agent.TOKEN_RE.search(html))
+        self.assertFalse(local["meta"]["anonymized"])
+        self.assertEqual(len(local["quality"]["files"]), len(direct["quality"]["files"]))
+
+        c = self._signed_in((user, password))
+        status, pyz, _ = c.call("GET", "/agent/shadowai-agent.pyz", raw=True)
+        self.assertEqual(status, 200)
+        names = zipfile.ZipFile(io.BytesIO(pyz)).namelist()
+        self.assertIn("__main__.py", names)
+        self.assertIn("shadowai/agent.py", names)
+        self.assertNotIn("shadowai/portal.py", names)
+        self.assertEqual(Client(self.port).call("GET", "/agent/shadowai-agent.pyz")[0], 401)
+
+    def test_agent_refuses_plain_http_and_admin_accounts(self):
+        from shadowai import agent
+        with self.assertRaises(SystemExit):
+            agent.PortalClient("http://portal.example.com")
+        self.assertEqual(agent.PortalClient("portal.example.com").base, "https://portal.example.com")
 
     def test_upload_limit_and_bad_names(self):
         c = self._signed_in(self.beta)

@@ -1,4 +1,4 @@
-"""Command line entry point: analyze | serve | portal | account | demo | catalog."""
+"""Command line entry point: analyze | serve | portal | account | agent | demo | catalog."""
 from __future__ import annotations
 
 import argparse
@@ -46,6 +46,10 @@ def _run(paths, args):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["agent"]:               # local agent has its own arguments
+        from .agent import main as agent_main
+        return agent_main(argv[1:])
     ap = argparse.ArgumentParser(prog="shadowai", description="Shadow AI audit: find AI tool usage in firewall, proxy and DNS logs.")
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -75,6 +79,8 @@ def main(argv=None):
     ac.add_argument("--lang", choices=["en", "es"], default="en")
     ac.add_argument("--user", help="add: choose the user name instead of deriving it from the name")
     ac.add_argument("--purge", action="store_true", help="remove: also delete the client's reports")
+    sub.add_parser("agent", help="local agent: pseudonymise logs here, analyse on a portal, rebuild the report with real names here "
+                                 "(run: shadowai agent --help)")
     c = sub.add_parser("catalog", help="list the AI services the tool recognises")
     c.add_argument("--catalog-extra")
     args = ap.parse_args(argv)

@@ -58,6 +58,28 @@ The command prints the user name and a generated password once. Send the passwor
 portal address (for example the address by email and the password by phone). Other actions: `account list`,
 `account reset USER`, `account remove USER --purge`.
 
+## How a client uses it: the local agent (recommended)
+
+After signing in, the client downloads `shadowai-agent.pyz` from the portal and runs it where the log files are
+(needs Python 3.10 or newer, nothing to install):
+
+```bash
+python3 shadowai-agent.pyz https://audit.yourdomain.com /path/to/logs --user client-user --lang es --tz America/Santiago
+```
+
+1. The agent reads the logs on the client's computer and replaces every user, IP address and device with a token.
+2. It shows what it will send and asks before sending. `--dry-run` writes the file for inspection and sends nothing.
+3. The portal analyses the tokens and shows the report on screen, marked "tokens only".
+4. The agent downloads the result and rebuilds the report with real names in a local folder.
+
+What reaches the server: time, token, bytes, allowed/blocked for every record; site, path (without query string) and
+client software only for AI services. Other sites are sent as `other.invalid`. The token table (`identity_key.csv`)
+and the secret that makes the tokens (`~/.shadowai/agent.key`) never leave the client's computer.
+
+With `--assets directory.csv`, only departments are sent, so the portal report can still group by department.
+
+The portal also accepts the original log files through the browser. Those reach the server with names and addresses.
+
 ## What protects the data
 
 - HTTPS only. The portal refuses to listen on a network interface without TLS.

@@ -36,6 +36,12 @@ Then open http://127.0.0.1:8765.
 account per client, HTTPS only, analysis on the server, reports visible only to that client and to the admin account.
 Raw logs are deleted when the analysis ends. Step-by-step server setup is in [deploy/README.md](deploy/README.md).
 
+Clients who must not send names or internal addresses use the local agent, which they download from the portal:
+`python3 shadowai-agent.pyz https://portal.example.com /path/to/logs`. It replaces users, IP addresses and devices with
+tokens before anything is sent, and rebuilds the report with real names on the client's computer. The server only ever
+holds tokens. Limits: the agent's report has no raw sample log lines, a tenant host name such as `company.app.n8n.cloud`
+is sent as is, and URL paths of AI services are sent without their query string.
+
 ## What you get
 
 | File | For | Content |
