@@ -30,17 +30,29 @@ python3 -m shadowai serve
 
 Then open http://127.0.0.1:8765.
 
-## Hosted portal (clients upload, you process on your server)
+## Web portal with a local agent
 
-`python3 -m shadowai portal --data /var/lib/shadowai --behind-proxy` runs a multi-client version for a VPS: one private
-account per client, HTTPS only, analysis on the server, reports visible only to that client and to the admin account.
-Raw logs are deleted when the analysis ends. Step-by-step server setup is in [deploy/README.md](deploy/README.md).
+The web portal (`shadowai/webapp.py`, entry point `app.py`) runs on a serverless web host with a Postgres database
+(`DATABASE_URL`). It is built for Vercel plus Neon: no server to manage.
 
-Clients who must not send names or internal addresses use the local agent, which they download from the portal:
-`python3 shadowai-agent.pyz https://portal.example.com /path/to/logs`. It replaces users, IP addresses and devices with
-tokens before anything is sent, and rebuilds the report with real names on the client's computer. The server only ever
-holds tokens. Limits: the agent's report has no raw sample log lines, a tenant host name such as `company.app.n8n.cloud`
-is sent as is, and URL paths of AI services are sent without their query string.
+- You sign in as admin and create one account per client. Each client sees only its own reports.
+- The client downloads the local agent from the portal and runs it where the logs are:
+  `python3 shadowai-agent.pyz https://your-portal.example /path/to/logs --user client-user --lang es`
+- The agent reads the logs on the client's computer, replaces every user, IP address and device with a token, and sends
+  only that, in small parts. The portal analyses the tokens and shows the report on screen, marked "tokens only".
+- The agent then downloads the result and rebuilds the report with real names on the client's computer. The token table
+  (`identity_key.csv`) and the secret that makes the tokens (`~/.shadowai/agent.key`) never leave that computer.
+
+What reaches the portal: time, token, bytes and allowed/blocked for every record; site, URL path without query string and
+client software only for AI services. Other sites are sent as `other.invalid`. With `--assets`, only departments are sent.
+
+Limits: 100 MB per upload (`SHADOWAI_MAX_UPLOAD_MB`), the analysis must finish within the host's request time limit
+(300 s configured), reports are deleted after 30 days (`SHADOWAI_RETENTION_DAYS`), no two-factor sign-in. The agent's
+report has no raw sample log lines, and a tenant host name such as `company.app.n8n.cloud` is sent as is. The browser
+upload of original log files is meant for small samples only.
+
+Try it on your own computer: `python3 -m shadowai account add "Me" --admin` then `python3 -m shadowai web --dev`.
+Tests run on SQLite; set `SHADOWAI_TEST_DB=postgres://…` to run them on Postgres.
 
 ## What you get
 

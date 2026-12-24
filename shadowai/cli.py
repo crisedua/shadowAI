@@ -1,4 +1,4 @@
-"""Command line entry point: analyze | serve | portal | account | agent | demo | catalog."""
+"""Command line entry point: analyze | serve | web | account | agent | demo | catalog."""
 from __future__ import annotations
 
 import argparse
@@ -61,24 +61,17 @@ def main(argv=None):
     s = sub.add_parser("serve", help="start the local web interface")
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--host", default="127.0.0.1")
-    po = sub.add_parser("portal", help="start the hosted portal: private sign-in per client, uploads analysed on the server")
-    po.add_argument("--data", required=True, help="folder for accounts and reports (created if missing, mode 700)")
-    po.add_argument("--host", default="127.0.0.1")
-    po.add_argument("--port", type=int, default=8770)
-    po.add_argument("--behind-proxy", action="store_true", help="trust X-Forwarded-For from the HTTPS reverse proxy in front")
-    po.add_argument("--cert", help="TLS certificate (PEM) to serve HTTPS directly instead of using a reverse proxy")
-    po.add_argument("--key", help="TLS private key (PEM)")
-    po.add_argument("--retention-days", type=int, default=30, help="delete reports after this many days (default 30)")
-    po.add_argument("--max-upload-gb", type=float, default=10.0, help="upload limit per audit (default 10)")
-    po.add_argument("--dev", action="store_true", help="local testing only: session cookie without the Secure flag")
-    ac = sub.add_parser("account", help="manage portal accounts")
+    w = sub.add_parser("web", help="run the web portal on this computer for a trial (production runs on the web host)")
+    w.add_argument("--db", default="sqlite:///shadowai_portal.db", help="database URL: sqlite:///file.db or postgres://…")
+    w.add_argument("--port", type=int, default=8770)
+    w.add_argument("--dev", action="store_true", help="session cookie without the Secure flag, for plain http://127.0.0.1")
+    ac = sub.add_parser("account", help="manage portal accounts in a database")
     ac.add_argument("action", choices=["add", "list", "reset", "remove"])
     ac.add_argument("name", nargs="?", help="organisation name (add) or user name (reset, remove)")
-    ac.add_argument("--data", required=True)
-    ac.add_argument("--admin", action="store_true", help="add: this account sees every client and can upload for them")
+    ac.add_argument("--db", default=None, help="database URL (default: the DATABASE_URL environment variable, else sqlite:///shadowai_portal.db)")
+    ac.add_argument("--admin", action="store_true", help="add: this account manages clients and sees every report")
     ac.add_argument("--lang", choices=["en", "es"], default="en")
     ac.add_argument("--user", help="add: choose the user name instead of deriving it from the name")
-    ac.add_argument("--purge", action="store_true", help="remove: also delete the client's reports")
     sub.add_parser("agent", help="local agent: pseudonymise logs here, analyse on a portal, rebuild the report with real names here "
                                  "(run: shadowai agent --help)")
     c = sub.add_parser("catalog", help="list the AI services the tool recognises")
@@ -98,29 +91,38 @@ def main(argv=None):
     elif args.cmd == "serve":
         from .server import serve
         serve(args.host, args.port)
-    elif args.cmd == "portal":
-        from .portal import serve as portal_serve
-        portal_serve(args.data, args.host, args.port, args.cert, args.key, dev=args.dev, behind_proxy=args.behind_proxy,
-                     retention_days=args.retention_days, max_upload_gb=args.max_upload_gb)
+    elif args.cmd == "web":
+        from .webapp import serve as web_serve
+        web_serve(args.db, port=args.port, dev=args.dev)
     elif args.cmd == "account":
-        from .portal import Store
-        store = Store(args.data)
+        from . import webapp
+        db = webapp.DB(args.db or os.environ.get("DATABASE_URL") or "sqlite:///shadowai_portal.db")
+        ok = False
         try:
             if args.action == "list":
-                for user, a in sorted(store.accounts().items()):
-                    print(f"{user:26} {'admin ' if a['admin'] else 'client'} {a.get('lang', 'en')}  {a['name']}  ({len(store.jobs(a['cid']))} audits)")
+                for user, name, admin, lang in db.all("SELECT usr, name, admin, lang FROM sa_accounts ORDER BY usr"):
+                    print(f"{user:26} {'admin ' if admin else 'client'} {lang}  {name}")
             elif not args.name:
                 ap.error("a name is required")
             elif args.action == "add":
-                user, password = store.add(args.name, admin=args.admin, lang=args.lang, user=args.user)
-                print(f"Account created for {args.name}\n  user    : {user}\n  password: {password}\nThe password is shown only now. Send it through a different channel than the portal address.")
+                user, password = webapp.add_account(db, args.name, admin=args.admin, lang=args.lang, user=args.user)
+                print(f"Account created for {args.name}\n  user    : {user}\n  password: {password}\nThe password is shown only now.")
             elif args.action == "reset":
-                print(f"New password for {args.name}: {store.reset(args.name)}")
+                print(f"New password for {args.name}: {webapp.set_password(db, args.name)}")
             else:
-                store.remove(args.name, purge=args.purge)
-                print(f"Removed {args.name}" + (" and its reports" if args.purge else " (reports kept on disk; use --purge to delete them)"))
+                row = db.one("SELECT cid FROM sa_accounts WHERE usr = ?", (args.name,))
+                if not row:
+                    raise ValueError(f"no such user: {args.name}")
+                for (job,) in db.all("SELECT id FROM sa_jobs WHERE cid = ?", (row[0],)):
+                    webapp.delete_job(db, job)
+                db.run("DELETE FROM sa_sessions WHERE usr = ?", (args.name,))
+                db.run("DELETE FROM sa_accounts WHERE usr = ?", (args.name,))
+                print(f"Removed {args.name} and its reports")
+            ok = True
         except ValueError as exc:
             raise SystemExit(str(exc))
+        finally:
+            db.close(ok)
     elif args.cmd == "catalog":
         from .catalog import Catalog
         cat = Catalog(args.catalog_extra)

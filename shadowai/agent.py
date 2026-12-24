@@ -210,20 +210,21 @@ class PortalClient:
             raise SystemExit("The portal address must start with https://")
         self.base, self.cookie = f"{url.scheme}://{url.netloc}", ""
 
-    def call(self, method, path, body=None, raw=False, length=None, timeout=120):
+    def call(self, method, path, body=None, raw=False, timeout=120):
         headers = {"X-Requested-With": "shadowai", "User-Agent": f"shadowai-agent/{__version__}"}
         if self.cookie:
             headers["Cookie"] = self.cookie
-        if body is not None and not hasattr(body, "read"):
+        if isinstance(body, bytes):
+            headers["Content-Type"] = "application/octet-stream"
+        elif body is not None:
             body = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
-        if length is not None:
-            headers["Content-Length"] = str(length)
-            headers["Content-Type"] = "application/octet-stream"
         req = urllib.request.Request(self.base + path, data=body, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = resp.read()
+                if resp.headers.get("Content-Encoding") == "gzip":
+                    data = gzip.decompress(data)
                 setc = resp.headers.get("Set-Cookie")
                 if setc:
                     self.cookie = setc.split(";")[0]
@@ -237,9 +238,27 @@ class PortalClient:
             raise RuntimeError(f"cannot reach {self.base}: {exc.reason}") from None
         return data if raw else json.loads(data or b"{}")
 
-    def upload(self, query, path):
+    def upload(self, job, path, seq, part_bytes, extra="", progress=None):
+        """Send a file in small parts (web hosts cap the size of one request). Returns the next part number."""
+        total, sent = os.path.getsize(path), 0
         with open(path, "rb") as fh:
-            return self.call("POST", "/api/upload?" + query, fh, length=os.path.getsize(path), timeout=3600)
+            while True:
+                part = fh.read(part_bytes)
+                if not part:
+                    break
+                for attempt in range(4):
+                    try:
+                        self.call("POST", f"/api/upload?job={job}&seq={seq}{extra}", part, timeout=300)
+                        break
+                    except RuntimeError as exc:
+                        if attempt == 3 or str(exc)[:1] == "4":        # our own mistake: do not retry
+                            raise
+                        time.sleep(2 * (attempt + 1))
+                seq += 1
+                sent += len(part)
+                if progress:
+                    progress(sent, total)
+        return seq
 
 
 def main(argv=None):
@@ -298,25 +317,33 @@ def main(argv=None):
         if me.get("admin"):
             raise SystemExit("Use the client's own account with the agent, not the admin account.")
         say("2/4 Sending the pseudonymised file …")
-        job = client.call("POST", "/api/job", {})
-        query = f"cid={job['cid']}&job={job['job']}"
-        client.upload(f"{query}&name={BUNDLE_NAME}", bundle)
+        made = client.call("POST", "/api/job", {})
+        job, part = made["job"], int(made.get("part_bytes") or 3_000_000)
+        seq = client.upload(job, bundle, 0, part, f"&name={BUNDLE_NAME}",
+                            progress=lambda done, total: say(f"    {done / 1e6:.1f} of {total / 1e6:.1f} MB") if total > part else None)
         if args.assets:
             dept_csv = os.path.join(workdir, "assets.csv")
             if token_assets(assets, tokens, dept_csv):
-                client.upload(f"{query}&kind=assets&name=assets.csv", dept_csv)
-        client.call("POST", "/api/analyze", {"cid": job["cid"], "job": job["job"], "org": args.org or me.get("name", ""), "lang": args.lang,
-                                             "tz": args.tz or "", "sanctioned": args.sanctioned, "anonymize": False, "agent": True})
+                client.upload(job, dept_csv, seq, part, "&kind=assets")
         say("3/4 The portal is analysing …")
-        while True:
-            time.sleep(2)
-            meta = next((j for j in client.call("GET", "/api/jobs")["jobs"] if j["id"] == job["job"]), None)
-            if not meta or meta["status"] == "error":
-                raise SystemExit("The analysis failed on the portal: " + ((meta or {}).get("error") or "job not found"))
-            if meta["status"] == "done":
-                break
+        status = {}
+        try:
+            status = client.call("POST", "/api/analyze", {"job": job, "org": args.org or me.get("name", ""), "lang": args.lang, "tz": args.tz or "",
+                                                         "sanctioned": args.sanctioned, "agent": True}, timeout=900)
+        except RuntimeError as exc:
+            if str(exc)[:1] == "4":
+                raise
+        waited = 0
+        while status.get("status") not in ("done", "error"):     # the request was cut off: ask until the portal reports the outcome
+            if waited > 1500:
+                raise SystemExit("The portal did not finish the analysis. Try again with fewer days of logs.")
+            time.sleep(10)
+            waited += 10
+            status = next((j for j in client.call("GET", "/api/jobs")["jobs"] if j["id"] == job), {"status": "error", "error": "job not found"})
+        if status["status"] == "error":
+            raise SystemExit("The analysis failed on the portal: " + (status.get("error") or "unknown error"))
         say("4/4 Fetching the result and restoring real names on this computer …")
-        res = json.loads(client.call("GET", f"/r/{job['cid']}/{job['job']}/shadow_ai_data.json", raw=True))
+        res = json.loads(client.call("GET", f"/r/{job}/shadow_ai_data.json", raw=True))
     except RuntimeError as exc:
         raise SystemExit(f"Portal error: {exc}")
     finally:
