@@ -1,0 +1,4 @@
+# Replace with the domain that points to this server. Caddy obtains and renews the HTTPS certificate by itself.
+audit.example.com {
+	reverse_proxy 127.0.0.1:8770
+}

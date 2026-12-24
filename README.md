@@ -30,6 +30,12 @@ python3 -m shadowai serve
 
 Then open http://127.0.0.1:8765.
 
+## Hosted portal (clients upload, you process on your server)
+
+`python3 -m shadowai portal --data /var/lib/shadowai --behind-proxy` runs a multi-client version for a VPS: one private
+account per client, HTTPS only, analysis on the server, reports visible only to that client and to the admin account.
+Raw logs are deleted when the analysis ends. Step-by-step server setup is in [deploy/README.md](deploy/README.md).
+
 ## What you get
 
 | File | For | Content |
