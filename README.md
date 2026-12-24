@@ -51,6 +51,9 @@ Limits: 100 MB per upload (`SHADOWAI_MAX_UPLOAD_MB`), the analysis must finish w
 report has no raw sample log lines, and a tenant host name such as `company.app.n8n.cloud` is sent as is. The browser
 upload of original log files is meant for small samples only.
 
+The portal's only dependency is the Postgres driver `pg8000` (installed by the web host from `pyproject.toml`);
+the analyser and the agent use the standard library only.
+
 Try it on your own computer: `python3 -m shadowai account add "Me" --admin` then `python3 -m shadowai web --dev`.
 Tests run on SQLite; set `SHADOWAI_TEST_DB=postgres://…` to run them on Postgres.
 

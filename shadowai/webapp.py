@@ -261,6 +261,8 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
                 nonce = secrets.token_urlsafe(16)
                 raise Reply(200, PAGE.replace("__NONCE__", nonce), "text/html; charset=utf-8",
                             csp=f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'")
+            if path.startswith("/favicon"):
+                raise Reply(404, {"error": "not found"})
             if not url:
                 raise Reply(503, {"error": "the database is not configured"})
             db = DB(url)
