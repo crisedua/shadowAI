@@ -186,7 +186,7 @@ def agent_archive():
         pkg = os.path.dirname(os.path.abspath(__file__))
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             for name in sorted(os.listdir(pkg)):
-                if name.endswith(".py") and name not in ("webapp.py", "server.py", "demo.py"):
+                if name.endswith(".py") and name not in ("webapp.py", "homepage.py", "server.py", "demo.py"):
                     zf.write(os.path.join(pkg, name), "shadowai/" + name)
             zf.writestr("__main__.py", "import sys\nfrom shadowai.agent import main\nsys.exit(main())\n")
         _AGENT = buf.getvalue()
@@ -258,6 +258,15 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
             if path == "/healthz":
                 raise Reply(200, {"ok": True, "version": __version__})
             if method == "GET" and path in ("/", "/index.html"):
+                from .homepage import render
+                want = parse_qs(environ.get("QUERY_STRING", "")).get("lang", [""])[0] or environ.get("HTTP_ACCEPT_LANGUAGE", "")[:2]
+                contact = os.environ.get("SHADOWAI_CONTACT_URL", "")
+                if not contact.startswith(("https://", "mailto:")):
+                    contact = ""
+                origin = ("https://" if secure_cookie else "http://") + re.sub(r"[^\w.:-]", "", environ.get("HTTP_HOST", "your-portal"))
+                raise Reply(200, render("es" if want.lower() == "es" else "en", contact, origin), "text/html; charset=utf-8",
+                            {"Cache-Control": "public, max-age=300"}, csp="default-src 'none'; style-src 'unsafe-inline'")
+            if method == "GET" and path == "/app":
                 nonce = secrets.token_urlsafe(16)
                 raise Reply(200, PAGE.replace("__NONCE__", nonce), "text/html; charset=utf-8",
                             csp=f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'")
@@ -282,12 +291,15 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
             body = json.dumps(body).encode()
         elif isinstance(body, str):
             body = body.encode()
-        headers = [("Content-Type", reply.ctype), ("Content-Length", str(len(body))), ("Cache-Control", "no-store"),
+        public = "Cache-Control" in reply.headers           # only the home page
+        headers = [("Content-Type", reply.ctype), ("Content-Length", str(len(body))),
                    ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer"),
-                   ("X-Robots-Tag", "noindex, nofollow"),
+                   ("X-Robots-Tag", "all" if public else "noindex, nofollow"),
                    ("Content-Security-Policy", reply.csp + "; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")]
         if secure_cookie:
             headers.append(("Strict-Transport-Security", "max-age=31536000"))
+        if not public:
+            headers.append(("Cache-Control", "no-store"))
         headers += list(reply.headers.items())
         start_response(f"{reply.code} {STATUS.get(reply.code, 'OK')}", headers)
         return [body]

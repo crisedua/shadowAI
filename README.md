@@ -54,6 +54,9 @@ upload of original log files is meant for small samples only.
 The portal's only dependency is the Postgres driver `pg8000` (installed by the web host from `pyproject.toml`);
 the analyser and the agent use the standard library only.
 
+The public home page is at `/` (English, or Spanish with `/?lang=es`; text in `shadowai/homepage.py`) and the sign-in is at `/app`.
+Set `SHADOWAI_CONTACT_URL` to an `https://` or `mailto:` link to show a "Request access" button.
+
 Try it on your own computer: `python3 -m shadowai account add "Me" --admin` then `python3 -m shadowai web --dev`.
 Tests run on SQLite; set `SHADOWAI_TEST_DB=postgres://…` to run them on Postgres.
 

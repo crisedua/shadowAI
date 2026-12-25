@@ -127,7 +127,15 @@ class WebTest(unittest.TestCase):
         for path in ("/api/job", "/api/clients", "/api/analyze", "/api/password"):
             self.assertEqual(c.call("POST", path, {})[0], 401, path)
         self.assertEqual(c.call("POST", "/api/upload?job=" + "b" * 32 + "&seq=0&name=x.log", b"data", RAW)[0], 401)
-        self.assertEqual(c.call("GET", "/")[0], 200)
+        status, home, resp = c.call("GET", "/", raw=True)
+        self.assertEqual(status, 200)
+        self.assertIn(b"Find out which AI tools", home)
+        self.assertNotIn(b"<script", home)
+        self.assertIn(f"127.0.0.1:{self.port} /path/to/logs".encode(), home)
+        self.assertIn("Descubra", c.call("GET", "/?lang=es", raw=True)[1].decode())
+        status, page, resp = c.call("GET", "/app", raw=True)
+        self.assertEqual((status, resp.getheader("Cache-Control")), (200, "no-store"))
+        self.assertIn(b'id="lf"', page)
         self.assertEqual(c.call("GET", "/healthz")[0], 200)
 
     def test_wrong_password_and_lockout(self):
