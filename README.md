@@ -55,7 +55,13 @@ The portal's only dependency is the Postgres driver `pg8000` (installed by the w
 the analyser and the agent use the standard library only.
 
 The public home page is at `/` (Spanish; text in `shadowai/homepage.py`) and the sign-in is at `/app`.
-Set `SHADOWAI_CONTACT_URL` to an `https://` or `mailto:` link to show a "Request access" button.
+Audit requests come in through `/solicitar` and are listed in the portal for the administrator (kept 12 months, no e-mail is sent).
+The privacy policy is at `/privacidad`. Set these to show who runs the service in the footer and the policy; unset values are left out:
+`SHADOWAI_OPERATOR` (legal name), `SHADOWAI_OPERATOR_INFO` (tax ID, address, phone), `SHADOWAI_CONTACT_EMAIL`.
+
+The layers and scroll effects use [Scroll Craft](https://github.com/nateherkai/scroll-craft) by Nate Herk (MIT), unmodified, in `shadowai/static/`.
+
+To keep everything on the client's computer, run the agent without a portal: `python3 shadowai-agent.pyz --local /path/to/logs --lang es`.
 
 Try it on your own computer: `python3 -m shadowai account add "Me" --admin` then `python3 -m shadowai web --dev`.
 Tests run on SQLite; set `SHADOWAI_TEST_DB=postgres://…` to run them on Postgres.

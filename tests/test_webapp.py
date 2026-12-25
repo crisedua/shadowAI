@@ -131,12 +131,63 @@ class WebTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("Descubra qué herramientas", home.decode())
         self.assertIn("El problema y cómo se resuelve", home.decode())
-        self.assertNotIn(b"<script", home)
-        self.assertIn(f"127.0.0.1:{self.port} /path/to/logs".encode(), home)
+        self.assertIn(f"127.0.0.1:{self.port} /ruta/a/los/logs".encode(), home)
+        self.assertIn(b'href="/app?lang=es"', home)
+        self.assertIn("no demuestra que se haya compartido información confidencial", home.decode())
+        for path in set(re.findall(r'(?:src|href)="(/[^"#]*)"', home.decode())):
+            status, data, resp = c.call("GET", path, raw=True)
+            self.assertEqual(status, 200, path)
+            self.assertTrue(data, path)
+        self.assertEqual(c.call("GET", "/static/../webapp.py")[0], 401)
+        self.assertEqual(c.call("GET", "/ejemplo/resumen-ejecutivo.pdf", raw=True)[1][:5], b"%PDF-")
         status, page, resp = c.call("GET", "/app", raw=True)
         self.assertEqual((status, resp.getheader("Cache-Control")), (200, "no-store"))
         self.assertIn(b'id="lf"', page)
         self.assertEqual(c.call("GET", "/healthz")[0], 200)
+
+    def test_audit_request_form(self):
+        from urllib.parse import urlencode
+        c, form = Client(self.port), {"Content-Type": "application/x-www-form-urlencoded"}
+        ok = {"nombre": "Ana <b>Pérez</b>", "empresa": "Acme", "correo": "ana@acme.cl", "modalidad": "100% local", "mensaje": "FortiGate", "acepto": "1"}
+        send = lambda data, **h: c.call("POST", "/solicitar", urlencode(data).encode(), {**form, **h}, raw=True)
+        host = f"127.0.0.1:{self.port}"
+        status, page, _ = send({**ok, "correo": "ana"})
+        self.assertEqual(status, 400)
+        self.assertIn("Ana &lt;b&gt;Pérez&lt;/b&gt;", page.decode())             # keeps what was typed, escaped
+        self.assertEqual(send({**ok, "acepto": ""})[0], 400)
+        self.assertEqual(send(ok, Origin="https://evil.example")[0], 403)
+        self.assertEqual(send({**ok, "sitio": "spam"})[0], 303)                  # robot: looks accepted, is not stored
+        status, _, resp = send(ok, Origin="http://" + host)
+        self.assertEqual((status, resp.getheader("Location")), (303, "/solicitar?ok=1"))
+        self.assertIn("Recibimos su solicitud", c.call("GET", "/solicitar?ok=1", raw=True)[1].decode())
+        self.assertEqual(c.call("GET", "/api/requests")[0], 401)
+        beta = self._signed_in(self.beta)
+        self.assertEqual(beta.call("GET", "/api/requests")[0], 403)
+        self.assertEqual(beta.call("POST", "/api/requests/remove", {"id": "x"})[0], 403)
+        admin = self._signed_in(self.admin)
+        rows = admin.call("GET", "/api/requests")[1]["requests"]
+        self.assertEqual([(r["empresa"], r["modalidad"]) for r in rows], [("Acme", "100% local")])
+        codes = [send(ok)[0] for _ in range(W.REQUESTS_PER_HOUR)]
+        self.assertEqual(codes[-1], 429)
+        for r in admin.call("GET", "/api/requests")[1]["requests"]:
+            admin.call("POST", "/api/requests/remove", {"id": r["id"]})
+        self.assertEqual(admin.call("GET", "/api/requests")[1]["requests"], [])
+
+    def test_privacy_page_shows_only_configured_identity(self):
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"SHADOWAI_OPERATOR": "Acme <SpA>", "SHADOWAI_CONTACT_EMAIL": "hola@acme.cl"}):
+            page = Client(self.port).call("GET", "/privacidad", raw=True)[1].decode()
+        self.assertIn("Acme &lt;SpA&gt;", page)
+        self.assertIn("mailto:hola@acme.cl", page)
+        self.assertNotIn("mailto:", Client(self.port).call("GET", "/privacidad", raw=True)[1].decode())
+
+    def test_agent_local_mode_opens_no_connection(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            logs, assets = write_demo(os.path.join(tmp, "demo"), days=2)
+            with mock.patch("socket.socket", side_effect=AssertionError("network used")), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(agent.main(["--local", *logs, "--lang", "es", "--assets", assets, "-o", os.path.join(tmp, "out")]), 0)
+            self.assertTrue(os.path.exists(os.path.join(tmp, "out", "shadow_ai_report.html")))
 
     def test_wrong_password_and_lockout(self):
         c = Client(self.port)

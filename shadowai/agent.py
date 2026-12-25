@@ -261,11 +261,32 @@ class PortalClient:
         return seq
 
 
+def run_local(args, say):
+    """The whole audit on this computer. This path opens no network connection."""
+    from .exports import write_outputs
+    from .pipeline import run_audit
+    paths = [args.portal, *args.paths]
+    if re.match(r"https?://", args.portal):
+        raise SystemExit("--local does not use a portal: give only the log files or folders.")
+    say(f"Shadow AI Audit agent {__version__}\nLocal mode: nothing leaves this computer.")
+    res = run_audit(paths, org=args.org, lang=args.lang, sanctioned=[s.strip() for s in args.sanctioned.split(",") if s.strip()], tz=args.tz,
+                    assets_path=args.assets, date_order=args.date_order, progress=lambda n, l: say(f"    {os.path.basename(n)}: {l:,} lines"))
+    if not res["quality"]["parsed"]:
+        raise SystemExit("No log records were recognised in the files given.")
+    out = write_outputs(res, args.out)
+    k = res["kpis"]
+    print(f"\nAI services found : {k['services']} used by {k['ai_identities']} of {k['total_identities']} identities")
+    print("\nOn this computer, with real names:")
+    for kind, path in out.items():
+        print(f"  {kind:5} {path}")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="shadowai-agent", description="Analyse logs locally, send only pseudonymised data to the "
                                  "portal, and build the report with real names on this computer.")
-    ap.add_argument("portal", help="portal address, e.g. https://audit.example.com")
-    ap.add_argument("paths", nargs="+", help="log files, archives or folders (any format)")
+    ap.add_argument("portal", metavar="PORTAL", help="portal address, e.g. https://audit.example.com (leave it out with --local)")
+    ap.add_argument("paths", nargs="*", metavar="LOGS", help="log files, archives or folders (any format)")
     ap.add_argument("--user", help="portal user name (asked if omitted)")
     ap.add_argument("--org", default="", help="organisation name shown on the report")
     ap.add_argument("--lang", choices=["en", "es"], default="en")
@@ -275,11 +296,16 @@ def main(argv=None):
     ap.add_argument("--assets", help="local CSV: user / IP / CIDR -> name, department. Only departments are sent.")
     ap.add_argument("--key-file", default=os.path.join(os.path.expanduser("~"), ".shadowai", "agent.key"),
                     help="secret used to make the tokens (created on first run; keep it to compare audits over time)")
+    ap.add_argument("--local", action="store_true", help="do everything on this computer: no portal, no account, nothing is sent")
     ap.add_argument("--dry-run", action="store_true", help="write the pseudonymised file for inspection and stop; nothing is sent")
     ap.add_argument("-y", "--yes", action="store_true", help="do not ask before sending")
     ap.add_argument("-o", "--out", default="shadowai_report", help="output folder on this computer")
     args = ap.parse_args(argv)
     say = lambda *a: print(*a, file=sys.stderr, flush=True)
+    if args.local:
+        return run_local(args, say)
+    if not args.paths:
+        ap.error("give the portal address and at least one log file or folder (or use --local)")
 
     client = None if args.dry_run else PortalClient(args.portal)
     tokens = Tokens(load_key(args.key_file))

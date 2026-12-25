@@ -15,3 +15,6 @@ shadowai = "shadowai.cli:main"
 
 [tool.setuptools]
 packages = ["shadowai"]
+
+[tool.setuptools.package-data]
+shadowai = ["sample/*", "static/*"]

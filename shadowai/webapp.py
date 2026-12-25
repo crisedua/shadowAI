@@ -23,7 +23,7 @@ import zipfile
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import __version__
+from . import __version__, homepage
 
 ID_RE = re.compile(r"^[0-9a-f]{32}$")
 OUT_NAMES = {"html": "shadow_ai_report.html", "xlsx": "shadow_ai_data.xlsx", "json": "shadow_ai_data.json", "md": "shadow_ai_summary.md"}
@@ -31,6 +31,9 @@ TYPES = {".html": "text/html; charset=utf-8", ".json": "application/json", ".md"
          ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
 SESSION_HOURS = 12
 MAX_FAILS, LOCK_MIN = 5, 15
+REQUEST_DAYS = 365                           # contact requests are kept this long
+REQUESTS_PER_HOUR = 5                        # per address
+REQUESTS_PER_DAY = 200                       # in total
 PART_BYTES = 3_000_000                       # serverless hosts cap a request body at about 4.5 MB
 RUN_TIMEOUT = 20 * 60
 ANALYSIS_LOCK = threading.Lock()             # timezone / date-order settings are process-wide
@@ -44,7 +47,8 @@ CREATE TABLE IF NOT EXISTS sa_jobs (id TEXT PRIMARY KEY, cid TEXT NOT NULL, crea
   by_usr TEXT, bytes BIGINT NOT NULL, agent INTEGER NOT NULL, summary TEXT, error TEXT, started BIGINT, finished BIGINT);
 CREATE TABLE IF NOT EXISTS sa_parts (job TEXT NOT NULL, seq INTEGER NOT NULL, name TEXT NOT NULL, data {BLOB} NOT NULL, PRIMARY KEY (job, seq));
 CREATE TABLE IF NOT EXISTS sa_files (job TEXT NOT NULL, name TEXT NOT NULL, data {BLOB} NOT NULL, PRIMARY KEY (job, name));
-CREATE TABLE IF NOT EXISTS sa_audit (t BIGINT NOT NULL, event TEXT NOT NULL, usr TEXT, ip TEXT, detail TEXT)
+CREATE TABLE IF NOT EXISTS sa_audit (t BIGINT NOT NULL, event TEXT NOT NULL, usr TEXT, ip TEXT, detail TEXT);
+CREATE TABLE IF NOT EXISTS sa_requests (id TEXT PRIMARY KEY, t BIGINT NOT NULL, ip TEXT, data TEXT NOT NULL)
 """
 
 
@@ -171,6 +175,7 @@ def purge(db, retention_days, now=None):
     db.run("DELETE FROM sa_sessions WHERE exp < ?", (now,))
     db.run("DELETE FROM sa_fails WHERE until < ? AND first < ?", (now, now - LOCK_MIN * 60))
     db.run("DELETE FROM sa_audit WHERE t < ?", (now - 400 * 86400,))
+    db.run("DELETE FROM sa_requests WHERE t < ?", (now - REQUEST_DAYS * 86400,))
     return len(old)
 
 
@@ -241,8 +246,13 @@ class Reply(Exception):
         self.code, self.body, self.ctype, self.headers, self.csp = code, body, ctype, headers or {}, csp
 
 
-STATUS = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 409: "Conflict",
+STATUS = {200: "OK", 303: "See Other", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 409: "Conflict",
           413: "Payload Too Large", 429: "Too Many Requests", 500: "Internal Server Error", 503: "Service Unavailable"}
+
+
+def public_page(html, code=200, cache="public, max-age=300"):
+    # same-origin referrer: with no-referrer browsers send "Origin: null" on the request form
+    return Reply(code, html, "text/html; charset=utf-8", {"Cache-Control": cache, "Referrer-Policy": "same-origin"}, csp=homepage.CSP)
 
 
 def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_cookie=True):
@@ -258,13 +268,17 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
             if path == "/healthz":
                 raise Reply(200, {"ok": True, "version": __version__})
             if method == "GET" and path in ("/", "/index.html"):
-                from .homepage import render
-                contact = os.environ.get("SHADOWAI_CONTACT_URL", "")
-                if not contact.startswith(("https://", "mailto:")):
-                    contact = ""
                 origin = ("https://" if secure_cookie else "http://") + re.sub(r"[^\w.:-]", "", environ.get("HTTP_HOST", "your-portal"))
-                raise Reply(200, render("es", contact, origin), "text/html; charset=utf-8",
-                            {"Cache-Control": "public, max-age=300"}, csp="default-src 'none'; style-src 'unsafe-inline'")
+                raise public_page(homepage.render(origin))
+            if method == "GET" and path == "/privacidad":
+                raise public_page(homepage.render_privacy(retention))
+            if method == "GET" and path == "/solicitar":
+                raise public_page(homepage.render_request(sent="ok=1" in environ.get("QUERY_STRING", "").split("&")))
+            if method == "GET" and path in homepage.SAMPLES:
+                data, ctype, name = homepage.sample(path)
+                raise Reply(200, data, ctype, {"Cache-Control": "public, max-age=3600", "Content-Disposition": f'attachment; filename="{name}"'})
+            if method == "GET" and path.startswith("/static/") and path[8:] in homepage.STATIC:
+                raise Reply(200, homepage.static(path[8:]), homepage.STATIC[path[8:]], {"Cache-Control": "public, max-age=31536000, immutable"})
             if method == "GET" and path == "/app":
                 nonce = secrets.token_urlsafe(16)
                 raise Reply(200, PAGE.replace("__NONCE__", nonce), "text/html; charset=utf-8",
@@ -290,15 +304,17 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
             body = json.dumps(body).encode()
         elif isinstance(body, str):
             body = body.encode()
-        public = "Cache-Control" in reply.headers           # only the home page
+        public = "Cache-Control" in reply.headers and "no-store" not in reply.headers["Cache-Control"]      # public pages and files
         headers = [("Content-Type", reply.ctype), ("Content-Length", str(len(body))),
-                   ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer"),
+                   ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
                    ("X-Robots-Tag", "all" if public else "noindex, nofollow"),
                    ("Content-Security-Policy", reply.csp + "; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")]
         if secure_cookie:
             headers.append(("Strict-Transport-Security", "max-age=31536000"))
-        if not public:
+        if "Cache-Control" not in reply.headers:
             headers.append(("Cache-Control", "no-store"))
+        if "Referrer-Policy" not in reply.headers:
+            headers.append(("Referrer-Policy", "no-referrer"))
         headers += list(reply.headers.items())
         start_response(f"{reply.code} {STATUS.get(reply.code, 'OK')}", headers)
         return [body]
@@ -314,6 +330,35 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
                 "SELECT a.usr, a.cid, a.name, a.lang, (SELECT COUNT(*) FROM sa_jobs j WHERE j.cid = a.cid) FROM sa_accounts a "
                 "WHERE a.admin = 0 ORDER BY LOWER(a.name)")]
         return out
+
+    def contact_request(db, environ, length, ip, now):
+        """Public form: plain HTML post, stored for the administrator. Nothing is e-mailed."""
+        origin = environ.get("HTTP_ORIGIN")
+        if (origin and urlsplit(origin).netloc != environ.get("HTTP_HOST")) or environ.get("HTTP_SEC_FETCH_SITE", "same-origin") not in ("same-origin", "none"):
+            raise Reply(403, {"error": "forbidden"})
+        if length > 20000:
+            raise Reply(413, {"error": "too large"})
+        form = {k: v[0] for k, v in parse_qs(environ["wsgi.input"].read(length).decode("utf-8", "replace"), max_num_fields=30).items()}
+        clean = lambda k, n: re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", " ", form.get(k, "")).strip()[:n]
+        data = {k: clean(k, n) for k, _, _, n, _ in homepage.FIELDS}
+        data.update(tamano=form.get("tamano", "") if form.get("tamano") in homepage.SIZES else "",
+                    modalidad=form.get("modalidad") if form.get("modalidad") in homepage.MODES else homepage.MODES[0], mensaje=clean("mensaje", 1500))
+        done = Reply(303, "", "text/plain", {"Location": "/solicitar?ok=1"})
+        fail = lambda code, text: public_page(homepage.render_request(data, text), code, "no-store")
+        if form.get("sitio"):                                   # hidden field: only robots fill it
+            raise done
+        if not all(data[k] for k, _, _, _, req in homepage.FIELDS if req):
+            raise fail(400, "Complete su nombre, empresa y correo.")
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$", data["correo"]):
+            raise fail(400, "Revise el correo: parece incompleto.")
+        if form.get("acepto") != "1":
+            raise fail(400, "Falta aceptar el uso de sus datos para responder la solicitud.")
+        db.run("DELETE FROM sa_requests WHERE t < ?", (now - REQUEST_DAYS * 86400,))
+        if (db.one("SELECT COUNT(*) FROM sa_requests WHERE ip = ? AND t > ?", (ip, now - 3600))[0] >= REQUESTS_PER_HOUR
+                or db.one("SELECT COUNT(*) FROM sa_requests WHERE t > ?", (now - 86400,))[0] >= REQUESTS_PER_DAY):
+            raise fail(429, "Recibimos demasiadas solicitudes. Intente de nuevo más tarde.")
+        db.run("INSERT INTO sa_requests (id, t, ip, data) VALUES (?,?,?,?)", (secrets.token_hex(16), now, ip, json.dumps(data)))
+        raise done
 
     def handle(db, environ, method, path):
         qs = parse_qs(environ.get("QUERY_STRING", ""))
@@ -348,6 +393,9 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
                 return None
             return _acct(db.one(f"SELECT {', '.join('a.' + c.strip() for c in ACCT_COLS.split(','))} FROM sa_sessions s JOIN sa_accounts a "
                                 "ON a.usr = s.usr WHERE s.token = ? AND s.exp > ?", (token_key, now)))
+
+        if method == "POST" and path == "/solicitar":
+            contact_request(db, environ, length, ip, now)
 
         if method == "POST":
             # cross-site request forgery: custom header (forms cannot set it) plus same-origin check
@@ -409,6 +457,11 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
                     item.update(json.loads(summary) if summary else {})
                     jobs.append(item)
                 raise Reply(200, {"jobs": jobs})
+            if path == "/api/requests":
+                if not admin:
+                    raise Reply(403, {"error": "forbidden"})
+                raise Reply(200, {"requests": [{"id": i, "created": t, **json.loads(d)} for i, t, d in db.all(
+                    "SELECT id, t, data FROM sa_requests ORDER BY t DESC LIMIT 300")]})
             if path == "/agent/shadowai-agent.pyz":
                 audit(db, "agent_downloaded", user, ip)
                 raise Reply(200, agent_archive(), "application/octet-stream", {"Content-Disposition": 'attachment; filename="shadowai-agent.pyz"'})
@@ -456,6 +509,12 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
             raise Reply(200, {"ok": True, "bytes": length})
 
         data = body_json()
+        if path == "/api/requests/remove":
+            if not admin:
+                raise Reply(403, {"error": "forbidden"})
+            db.run("DELETE FROM sa_requests WHERE id = ?", (str(data.get("id", ""))[:32],))
+            audit(db, "request_removed", user, ip)
+            raise Reply(200, {"ok": True})
         if path == "/api/logout":
             db.run("DELETE FROM sa_sessions WHERE token = ?", (token_key,))
             raise Reply(200, {"ok": True}, headers={"Set-Cookie": cookie("", 0)})
@@ -556,11 +615,12 @@ td a.del{color:#b3261e;font-weight:400}.pill{display:inline-block;border-radius:
 <button id="pwb" hidden data-i="pw_t"></button> <button id="out" hidden data-i="out"></button></div></div></header><div class="wrap">
 <div id="login" class="card" hidden><h2 data-i="signin"></h2><form id="lf"><label data-i="user"></label><input type="text" id="lu" autocomplete="username" required>
 <label data-i="pass"></label><input type="password" id="lp" autocomplete="current-password" required>
-<button data-i="signin"></button><p id="lerr" class="err"></p></form><p class="hint" data-i="private"></p></div>
+<button data-i="signin"></button><p id="lerr" class="err"></p></form><p class="hint" data-i="private"></p><p class="hint"><a href="/solicitar" data-i="noacc" style="color:#1a5fb0;font-weight:600"></a> · <a href="/" data-i="home" style="color:#1a5fb0"></a></p></div>
 <div id="app" hidden>
 <div class="card" id="pwcard" hidden><h2 data-i="pw_t"></h2><form id="pf"><div class="grid"><div><label data-i="pw_old"></label><input type="password" id="po" autocomplete="current-password" required></div>
 <div><label data-i="pw_new"></label><input type="password" id="pn" autocomplete="new-password" minlength="12" required></div></div>
 <button data-i="pw_go"></button><span id="pmsg" style="margin-left:14px"></span></form></div>
+<div class="card" id="reqcard" hidden><h2 data-i="rq_t"></h2><table><thead><tr><th data-i="date"></th><th data-i="orgcol"></th><th data-i="rq_c"></th><th data-i="rq_d"></th><th></th></tr></thead><tbody id="reqs"></tbody></table><p class="hint" id="noreq" data-i="rq_n"></p></div>
 <div class="card" id="admincard" hidden><h2 data-i="cl_t"></h2><table><thead><tr><th data-i="client"></th><th data-i="user"></th><th data-i="cl_n"></th><th></th></tr></thead><tbody id="clients"></tbody></table>
 <form id="cf" style="margin-top:16px"><div class="grid"><div class="wide"><label data-i="cl_name"></label><input type="text" id="cn" maxlength="80" required></div>
 <div><label data-i="cl_lang"></label><select id="cl"><option value="es">Español</option><option value="en">English</option></select></div></div>
@@ -582,7 +642,7 @@ td a.del{color:#b3261e;font-weight:400}.pill{display:inline-block;border-radius:
 <div class="card"><h2 data-i="reports"></h2><table><thead><tr><th data-i="date"></th><th class="adm" data-i="client"></th><th data-i="orgcol"></th>
 <th data-i="state"></th><th data-i="result"></th><th></th></tr></thead><tbody id="jobs"></tbody></table><p class="hint" id="none" data-i="none"></p></div>
 </div></div><script nonce="__NONCE__">
-const TXT={en:{signin:"Sign in",user:"User",pass:"Password",out:"Sign out",private:"Private access. Each organisation sees only its own uploads and reports.",
+const TXT={en:{noacc:"No account? Request an audit",home:"Home page",rq_t:"Audit requests",rq_c:"Contact",rq_d:"Details",rq_n:"No requests yet.",rq_x:"Delete this request?",signin:"Sign in",user:"User",pass:"Password",out:"Sign out",private:"Private access. Each organisation sees only its own uploads and reports.",
 ag_t:"Recommended: analyse with the local agent",ag_p:"The agent reads the logs on your own computer, replaces every user, IP address and device with a token, and sends only that. This portal never receives names or internal addresses. The agent then builds the report with real names on your computer.",
 ag_dl:"Download the agent (needs Python 3.10 or newer)",ag_run:"Run it where the log files are:",ag_h:"Reports sent by the agent show tokens here, marked “tokens only”. The token table stays in identity_key.csv on your computer.",
 new_h:"For small samples only: upload the original log files. They reach this server with names and addresses, and are deleted when the analysis starts.",tok:"tokens only",pw_t:"Change password",pw_old:"Current password",pw_new:"New password (12 characters or more)",pw_go:"Save",pw_ok:"Saved. Sign in again with the new password.",pw_bad:"The current password is wrong, or the new one is shorter than 12 characters.",
@@ -594,7 +654,7 @@ anon:"Pseudonymise users and IP addresses",go:"Upload and run audit",privacy:"Fi
 up:"Uploading",queued:"Queued",running:"Analysing",done:"Done",error:"Failed",uploading:"Uploading",reports:"Reports",date:"Date",state:"Status",result:"Result",
 toobig:"These files exceed the limit of {g} MB. Use the local agent for full log sets.",none:"No reports yet.",html:"Open report",xlsx:"Excel",json:"JSON",md:"Summary",del:"Delete",confirm:"Delete this report permanently?",
 res:"{p} people / devices · {s} AI services · {f} findings · exposure {e}",bad:"Wrong user or password.",locked:"Too many attempts. Try again in 15 minutes."},
-es:{signin:"Iniciar sesión",user:"Usuario",pass:"Contraseña",out:"Cerrar sesión",private:"Acceso privado. Cada organización ve solo sus propias cargas e informes.",
+es:{noacc:"¿No tiene cuenta? Solicite una auditoría",home:"Página principal",rq_t:"Solicitudes de auditoría",rq_c:"Contacto",rq_d:"Detalle",rq_n:"Aún no hay solicitudes.",rq_x:"¿Eliminar esta solicitud?",signin:"Iniciar sesión",user:"Usuario",pass:"Contraseña",out:"Cerrar sesión",private:"Acceso privado. Cada organización ve solo sus propias cargas e informes.",
 ag_t:"Recomendado: analizar con el agente local",ag_p:"El agente lee los logs en su propio computador, reemplaza cada usuario, dirección IP y equipo por un token, y envía solo eso. Este portal nunca recibe nombres ni direcciones internas. Luego el agente arma el informe con los nombres reales en su computador.",
 ag_dl:"Descargar el agente (requiere Python 3.10 o superior)",ag_run:"Ejecútelo donde están los archivos de log:",ag_h:"Los informes enviados por el agente muestran tokens aquí, marcados “solo tokens”. La tabla de tokens queda en identity_key.csv en su computador.",
 new_h:"Solo para muestras pequeñas: cargar los archivos de log originales. Llegan a este servidor con nombres y direcciones, y se eliminan al iniciar el análisis.",tok:"solo tokens",pw_t:"Cambiar contraseña",pw_old:"Contraseña actual",pw_new:"Nueva contraseña (12 caracteres o más)",pw_go:"Guardar",pw_ok:"Guardada. Inicie sesión de nuevo con la nueva contraseña.",pw_bad:"La contraseña actual es incorrecta, o la nueva tiene menos de 12 caracteres.",
@@ -608,13 +668,14 @@ toobig:"Estos archivos superan el límite de {g} MB. Use el agente local para co
 res:"{p} personas / equipos · {s} servicios de IA · {f} hallazgos · exposición {e}",bad:"Usuario o contraseña incorrectos.",locked:"Demasiados intentos. Intente de nuevo en 15 minutos."}};
 const $=id=>document.getElementById(id);let files=[],me=null,timer=null,L=TXT.en,seq=0;
 const H={"Content-Type":"application/json","X-Requested-With":"shadowai"};
-function tr(){L=TXT[$("lang").value];document.querySelectorAll("[data-i]").forEach(e=>e.textContent=L[e.dataset.i]);
+function tr(){L=TXT[$("lang").value];document.documentElement.lang=$("lang").value;document.querySelectorAll("[data-i]").forEach(e=>e.textContent=L[e.dataset.i]);
 if(me)$("agcmd").textContent=`python3 shadowai-agent.pyz ${location.origin} /path/to/logs --user ${me.user} --lang ${$("lang").value}`;if(me)$("privacy").textContent=L.privacy.replace("{d}",me.retention_days);if(me){jobs();clients()}}
-$("lang").value=(navigator.language||"en").startsWith("es")?"es":"en";$("lang").onchange=tr;
+const QL=["es","en"].includes(new URLSearchParams(location.search).get("lang"))?new URLSearchParams(location.search).get("lang"):"";
+$("lang").value=QL||((navigator.language||"en").startsWith("es")?"es":"en");$("lang").onchange=tr;
 async function api(path,body){const r=await fetch(path,{method:body===undefined?"GET":"POST",headers:H,body:body===undefined?undefined:JSON.stringify(body)});
 let j={};try{j=await r.json()}catch(e){}if(r.status===401&&path!=="/api/login"){show(null);throw new Error("")}if(!r.ok)throw new Error(j.error||"error");return j}
 function show(m){me=m;$("login").hidden=!!m;$("app").hidden=!m;$("out").hidden=!m;$("pwb").hidden=!m;$("pwcard").hidden=true;$("cred").hidden=true;$("who").textContent=m?m.name:"";clearInterval(timer);if(!m)return;
-$("lang").value=m.lang==="es"?"es":"en";$("org").value=m.admin?"":m.name;$("clientbox").hidden=!m.admin;$("agentcard").hidden=m.admin;$("admincard").hidden=!m.admin;clients();
+$("lang").value=QL||(m.lang==="es"?"es":"en");$("reqcard").hidden=!m.admin;requests();$("org").value=m.admin?"":m.name;$("clientbox").hidden=!m.admin;$("agentcard").hidden=m.admin;$("admincard").hidden=!m.admin;clients();
 document.querySelectorAll(".adm").forEach(e=>e.hidden=!m.admin);const c=$("client");c.textContent="";
 (m.clients||[]).forEach(x=>{const o=document.createElement("option");o.value=x.cid;o.textContent=x.name;c.appendChild(o)});
 c.onchange=()=>{$("org").value=c.selectedOptions[0]?c.selectedOptions[0].textContent:""};if(m.admin)c.onchange();
@@ -650,6 +711,10 @@ if(j.status==="done")for(const k of ["html","xlsx","json","md"]){const l=documen
 if(j.status==="done"||j.status==="error"){const x=document.createElement("a");x.className="del";x.textContent=L.del;
 x.onclick=async()=>{if(confirm(L.confirm)){await api("/api/delete",{job:j.id});jobs()}};a.appendChild(x)}tb.appendChild(r)}}
 function cred(n,o){const c=$("cred");c.textContent=L.cl_cred.replace("{n}",n).replace("{u}",o.user).replace("{p}",o.password);c.hidden=false}
+async function requests(){const tb=$("reqs");tb.textContent="";if(!me||!me.admin)return;let q;try{q=(await api("/api/requests")).requests}catch(e){return}tb.textContent="";$("noreq").hidden=q.length>0;
+for(const x of q){const r=document.createElement("tr");cell(r,new Date(x.created*1000).toLocaleString());cell(r,x.empresa+(x.tamano?" · "+x.tamano:""));const c=cell(r,x.nombre);c.append(document.createElement("br"));
+const m=document.createElement("a");m.href="mailto:"+encodeURIComponent(x.correo).replace("%40","@");m.textContent=x.correo;c.append(m);if(x.telefono)c.append(document.createElement("br"),x.telefono);cell(r,x.modalidad+(x.mensaje?": "+x.mensaje:""));
+const a=cell(r);const d=document.createElement("a");d.className="del";d.textContent=L.del;d.onclick=async()=>{if(confirm(L.rq_x)){await api("/api/requests/remove",{id:x.id});requests()}};a.append(d);tb.append(r)}}
 function clients(){const tb=$("clients");tb.textContent="";if(!me||!me.admin)return;for(const c of me.clients){const r=document.createElement("tr");cell(r,c.name);cell(r,c.user);cell(r,c.audits);
 const a=cell(r);a.style.whiteSpace="nowrap";const x=document.createElement("a");x.textContent=L.cl_reset;x.onclick=async()=>{cred(c.name,await api("/api/clients/reset",{user:c.user}))};
 const d=document.createElement("a");d.className="del";d.textContent=L.cl_del;d.onclick=async()=>{if(confirm(L.cl_confirm)){await api("/api/clients/remove",{user:c.user});refresh()}};a.append(x,d);tb.appendChild(r)}}
