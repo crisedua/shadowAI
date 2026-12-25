@@ -259,12 +259,11 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
                 raise Reply(200, {"ok": True, "version": __version__})
             if method == "GET" and path in ("/", "/index.html"):
                 from .homepage import render
-                want = parse_qs(environ.get("QUERY_STRING", "")).get("lang", [""])[0] or environ.get("HTTP_ACCEPT_LANGUAGE", "")[:2]
                 contact = os.environ.get("SHADOWAI_CONTACT_URL", "")
                 if not contact.startswith(("https://", "mailto:")):
                     contact = ""
                 origin = ("https://" if secure_cookie else "http://") + re.sub(r"[^\w.:-]", "", environ.get("HTTP_HOST", "your-portal"))
-                raise Reply(200, render("es" if want.lower() == "es" else "en", contact, origin), "text/html; charset=utf-8",
+                raise Reply(200, render("es", contact, origin), "text/html; charset=utf-8",
                             {"Cache-Control": "public, max-age=300"}, csp="default-src 'none'; style-src 'unsafe-inline'")
             if method == "GET" and path == "/app":
                 nonce = secrets.token_urlsafe(16)

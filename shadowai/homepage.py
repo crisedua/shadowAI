@@ -1,6 +1,7 @@
 """Public home page of the web portal: what the service is, how the process works, what leaves the client's network.
 
-Plain HTML and CSS, no scripts and no external files. English and Spanish.
+Plain HTML and CSS, no scripts and no external files. Spanish (an English text is kept in T for later use).
+The scroll effects use CSS scroll-driven animations; browsers without them show the same page without motion.
 """
 from __future__ import annotations
 
@@ -89,7 +90,7 @@ T = {
     "es": {
         "title": "Auditoría de Shadow AI: descubra qué herramientas de IA usa realmente su empresa",
         "desc": "Auditoría del uso de herramientas de IA a partir de sus logs de firewall, proxy y DNS. Los nombres y las direcciones IP nunca salen de su red.",
-        "nav": ["Cómo funciona", "El informe", "Privacidad", "Preguntas"], "signin": "Ingresar", "other": "English",
+        "nav": ["El problema", "Cómo funciona", "El informe", "Privacidad", "Preguntas"], "signin": "Ingresar", "other": "English",
         "eyebrow": "Auditoría de Shadow AI",
         "h1": "Descubra qué herramientas de IA usa realmente su empresa.",
         "h1b": "Sin entregar quién las usa.",
@@ -167,130 +168,220 @@ T = {
     },
 }
 
+T["en"].update({
+    "works": "Reads logs from", "scroll": "Scroll to follow one log line through the process",
+    "docs": ["agent", "logs → tokens", "tokens only", "report · tokens", "report · real names"],
+    "tag": ["stays in your network", "sent to the portal", "back on your computer"],
+})
+T["es"].update({
+    "works": "Lee logs de", "scroll": "Baje para seguir una línea de log por todo el proceso",
+    "docs": ["agente", "logs → tokens", "solo tokens", "informe · tokens", "informe · nombres reales"],
+    "tag": ["se queda en su red", "se envía al portal", "vuelve a su computador"],
+})
+PROBLEM = {
+    "h": "El problema y cómo se resuelve",
+    "p": "La IA ya se usa en su empresa, con o sin autorización. La pregunta es si usted puede verlo.",
+    "a": "El problema", "b": "Cómo lo resuelve Shadow AI Audit",
+    "rows": [
+        ("Nadie sabe qué herramientas de IA se usan realmente. No aparecen en el inventario de software.",
+         "Lee los logs de red que usted ya tiene y reconoce 221 servicios de IA, incluidos los que nadie aprobó."),
+        ("Información de la empresa sale hacia servicios externos sin que nadie lo mida.",
+         "Mide cuántos datos se suben a cada servicio y señala las transferencias grandes."),
+        ("Para auditar habría que entregar a un tercero los logs, con nombres y direcciones IP de los empleados.",
+         "Un agente local reemplaza nombres y direcciones IP por tokens antes de enviar. Solo usted ve quién es quién."),
+        ("La gerencia pide una respuesta clara y los logs son millones de líneas ilegibles.",
+         "Entrega un informe para la gerencia: servicios, uso probable, nivel de exposición y acciones recomendadas."),
+        ("Instalar sensores o agentes en cada computador toma meses y presupuesto.",
+         "No se instala nada en la red. TI ejecuta un comando sobre archivos existentes y el resultado está en minutos."),
+    ],
+}
+VENDORS = "FortiGate · Palo Alto · Cisco ASA · pfSense · Squid · Blue Coat · Suricata · Zeek · Windows DNS · BIND · Pi-hole · CEF · LEEF · JSON · CSV"
+
 CSS = """
 *{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1b2333;background:#fff}
-a{color:inherit}.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
-h1,h2,h3{line-height:1.15;margin:0;letter-spacing:-.02em}h2{font-size:clamp(28px,4vw,40px)}h3{font-size:19px}
-.sub{color:#5a6478;max-width:680px;margin:14px 0 0}
-.dark{background:#0a0f1f;color:#e8ecf6;position:relative;overflow:hidden}
-.dark:before{content:"";position:absolute;inset:-20% -10% auto auto;width:760px;height:760px;border-radius:50%;
- background:radial-gradient(closest-side,rgba(64,196,190,.30),rgba(64,196,190,0));pointer-events:none}
-.dark:after{content:"";position:absolute;inset:auto auto -45% -15%;width:820px;height:820px;border-radius:50%;
- background:radial-gradient(closest-side,rgba(99,102,241,.32),rgba(99,102,241,0));pointer-events:none}
-.dark>*{position:relative;z-index:1}
-nav{display:flex;align-items:center;gap:26px;padding:20px 0;font-size:15px;white-space:nowrap}
-nav .brand{font-weight:700;font-size:18px;margin-right:auto;text-decoration:none;display:flex;align-items:center;gap:10px}
-.logo{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,#40c4be,#6366f1);box-shadow:0 6px 18px rgba(64,196,190,.45)}
-nav a{text-decoration:none;color:#b9c2d8}nav a:hover{color:#fff}
-.btn{display:inline-block;padding:13px 22px;border-radius:10px;font-weight:600;text-decoration:none;font-size:16px;border:1px solid transparent}
-.btn.p{background:#40c4be;color:#06222a;box-shadow:0 10px 30px rgba(64,196,190,.35)}.btn.p:hover{background:#5fd6d0}
-.btn.g{border-color:rgba(255,255,255,.28);color:#fff}.btn.g:hover{background:rgba(255,255,255,.08)}
-nav .btn{padding:9px 16px;font-size:15px;color:#fff}
-.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:center;padding:40px 0 96px}
-.eyebrow{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#40c4be;font-weight:700}
-h1{font-size:clamp(34px,4.4vw,50px);margin-top:16px}h1 span{display:block;color:#8fe3de}
-.lead{font-size:19px;color:#c3cbe0;margin:22px 0 30px;max-width:560px}.ctas{display:flex;gap:14px;flex-wrap:wrap}
-.stack{position:relative;height:440px;perspective:1400px}
-.layer{position:absolute;width:78%;border-radius:16px;padding:18px 20px;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
- border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(6px)}
-.layer b{display:block;font:700 13px system-ui,sans-serif;letter-spacing:.04em;margin-bottom:2px}
-.layer i{display:block;font:12px system-ui,sans-serif;font-style:normal;opacity:.72;margin-bottom:10px}
-.la{top:0;left:0;background:rgba(30,38,66,.78);color:#8c97b5;transform:rotateY(14deg) rotateX(6deg) translateZ(-80px);box-shadow:0 30px 60px rgba(0,0,0,.45)}
-.lb{top:118px;left:11%;background:rgba(36,52,92,.9);color:#b8c6ee;transform:rotateY(9deg) rotateX(4deg);box-shadow:0 34px 70px rgba(0,0,0,.5)}
-.lc{top:236px;left:22%;background:#fff;color:#1b2333;border-color:#fff;transform:rotateY(4deg) rotateX(2deg) translateZ(60px);box-shadow:0 40px 90px rgba(0,0,0,.55)}
-.lc i{color:#5a6478;opacity:1}.tok{color:#40c4be}.nm{color:#4f46e5;font-weight:700}
-.row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid #e9edf5;font-family:system-ui,sans-serif;font-size:13.5px}
-.cap{position:absolute;right:0;bottom:-28px;font-size:12px;color:#8c97b5}
-.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:rgba(255,255,255,.12);border-top:1px solid rgba(255,255,255,.12)}
-.facts div{background:#0a0f1f;padding:26px 24px}.facts strong{display:block;font-size:26px;color:#fff;letter-spacing:-.02em}.facts span{color:#9aa5c0;font-size:14.5px}
-section{padding:92px 0}.alt{background:#f5f7fb}
-.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin-top:40px}
-.card{background:#fff;border:1px solid #e3e8f1;border-radius:16px;padding:26px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 12px 32px -18px rgba(16,24,40,.25)}
-.card p{margin:10px 0 0;color:#5a6478;font-size:16px}
-.num{display:inline-flex;width:34px;height:34px;border-radius:10px;align-items:center;justify-content:center;font-weight:700;font-size:15px;margin-bottom:14px}
-.flow{margin-top:44px;display:grid;gap:18px;position:relative}
-.step{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-.step .card{position:relative}.step.in .card{grid-column:1;border-left:4px solid #6366f1}.step.out .card{grid-column:2;border-left:4px solid #40c4be}
-.step.in .num{background:#eceefe;color:#4338ca}.step.out .num{background:#dcf6f4;color:#0b6f6a}
-.where{font-size:12px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;float:right;margin-top:8px}
-.step.in .where{color:#4338ca}.step.out .where{color:#0b6f6a}
-.lanes{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:40px;font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase}
-.lanes div{padding:12px 18px;border-radius:12px}.lanes .a{background:#eceefe;color:#4338ca}.lanes .b{background:#dcf6f4;color:#0b6f6a}
-.cmd{margin-top:34px;background:#0a0f1f;color:#d7def0;border-radius:16px;padding:22px 24px;box-shadow:0 30px 60px -30px rgba(10,15,31,.7)}
-.cmd b{display:block;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#40c4be;margin-bottom:10px}
+body{margin:0;font:17px/1.65 "Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",sans-serif;color:#122042;background:#fff}
+a{color:inherit}.wrap{max-width:1140px;margin:0 auto;padding:0 28px}
+h1,h2,h3{margin:0;color:#0c1a3a}h1,h2{font-family:Georgia,"Iowan Old Style","Times New Roman",serif;font-weight:400;line-height:1.12;letter-spacing:-.015em}
+h2{font-size:clamp(30px,3.6vw,44px);max-width:760px}h3{font-size:18px;line-height:1.3}
+.sub{color:#4c5b78;max-width:640px;margin:16px 0 0;font-size:18px}
+.top{background:#eef4fd;border-bottom:1px solid #d6e2f5;position:relative;overflow:hidden}
+nav{display:flex;align-items:center;gap:28px;padding:22px 0;font-size:15px;white-space:nowrap}
+nav .brand{font-weight:700;font-size:17px;margin-right:auto;text-decoration:none;color:#0c1a3a;display:flex;align-items:center;gap:10px}
+.mark{width:22px;height:22px;position:relative}.mark:before,.mark:after{content:"";position:absolute;width:15px;height:15px;border-radius:3px}
+.mark:before{left:0;top:0;background:#a9c6f7}.mark:after{right:0;bottom:0;background:#1657d9}
+nav a{text-decoration:none;color:#3c4c6c}nav a:hover{color:#1657d9}
+.btn{display:inline-block;padding:14px 24px;border-radius:6px;font-weight:600;text-decoration:none;font-size:16px;border:1.5px solid #1657d9}
+.btn.p{background:#1657d9;color:#fff}.btn.p:hover{background:#0f46b5;border-color:#0f46b5}
+.btn.g{color:#1657d9;background:#fff}.btn.g:hover{background:#e3edfd}
+nav .btn{padding:9px 18px;font-size:15px;color:#1657d9}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;padding:44px 0 0;min-height:600px}
+h1{font-size:clamp(38px,5vw,62px)}h1 em{font-style:italic;color:#1657d9;display:block}
+.lead{font-size:19px;color:#3c4c6c;margin:24px 0 32px;max-width:520px}.ctas{display:flex;gap:12px;flex-wrap:wrap}
+.hint{margin-top:34px;font-size:14px;color:#5d6d8c;display:flex;align-items:center;gap:10px}
+.hint:before{content:"";width:1.5px;height:30px;background:#1657d9}
+.stack{position:relative;height:520px;align-self:end}
+.sheet{position:absolute;border-radius:8px;padding:18px 20px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;width:74%}
+.sheet b{display:flex;justify-content:space-between;gap:10px;font:600 12.5px "Segoe UI",system-ui,sans-serif;margin-bottom:10px;padding-bottom:9px;border-bottom:1px solid}
+.sheet b span{font-weight:400;opacity:.85}
+.s1{left:0;top:26px;background:#dbe7fa;color:#56688a;transform:rotate(-3deg);box-shadow:0 2px 0 #c3d4ef}.s1 b{color:#31456c;border-color:#bccfec}
+.s2{left:13%;top:150px;background:#1657d9;color:#d5e3ff;transform:rotate(1.5deg);box-shadow:0 18px 40px -14px rgba(13,48,125,.55)}.s2 b{color:#fff;border-color:rgba(255,255,255,.3)}
+.s2 u{text-decoration:none;color:#fff;background:rgba(255,255,255,.16);padding:1px 5px;border-radius:3px}
+.s3{left:26%;top:290px;background:#fff;color:#122042;transform:rotate(-1deg);box-shadow:0 1px 0 #d6e2f5,0 30px 60px -20px rgba(13,48,125,.4);border:1px solid #d6e2f5}
+.s3 b{color:#0c1a3a;border-color:#e3ebf7}
+.rw{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #eef3fa;font:14px "Segoe UI",system-ui,sans-serif}
+.rw:last-of-type{border:0}.rw strong{color:#1657d9}
+.cap{position:absolute;right:0;top:0;font-size:12px;color:#6c7b98}
+.works{padding:20px 0;font-size:14.5px;color:#4c5b78;border-top:1px solid #d6e2f5;margin-top:0;background:#fff}
+.works b{color:#0c1a3a;margin-right:12px}
+section{padding:104px 0}.tint{background:#f4f8fe}
+.ps{margin-top:48px;border-top:2px solid #0c1a3a}
+.ps .hd,.ps .r{display:grid;grid-template-columns:1fr 44px 1fr;align-items:center}
+.ps .hd{font-size:12.5px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;padding:14px 0;color:#4c5b78}.ps .hd span:last-child{color:#1657d9}
+.ps .r{border-top:1px solid #d6e2f5;padding:24px 0}.ps .r>span:first-child{color:#4c5b78;padding-right:20px}
+.ps .r>span:last-child{color:#0c1a3a;font-weight:600;background:#eef4fd;border-left:3px solid #1657d9;padding:16px 20px;border-radius:0 6px 6px 0}
+.ps .ar{color:#1657d9;font-size:22px;text-align:center}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:48px;border-top:2px solid #0c1a3a}
+.cols div{padding:26px 28px 0 0}.cols div+div{padding-left:28px;border-left:1px solid #d6e2f5}.cols p{margin:8px 0 0;color:#4c5b78;font-size:16px}
+.story{display:grid;grid-template-columns:1fr 1fr;gap:64px;margin-top:56px;align-items:start}
+.stage{position:sticky;top:12vh;height:76vh;max-height:620px;min-height:440px;display:grid;grid-template-rows:1fr 1fr;gap:14px}
+.zone{border-radius:10px;padding:16px 18px;position:relative;font-size:12.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.zone.net{background:#f4f8fe;border:1.5px solid #0c1a3a;color:#0c1a3a}.zone.cloud{background:#e3edfd;border:1.5px dashed #1657d9;color:#1657d9}
+.doc{position:absolute;left:0;top:0;width:46%;padding:12px 14px;border-radius:6px;font:600 14px "Segoe UI",system-ui,sans-serif;letter-spacing:0;text-transform:none;
+ box-shadow:0 14px 30px -14px rgba(13,48,125,.5)}
+.doc small{display:block;font:11.5px ui-monospace,Menlo,Consolas,monospace;opacity:.8;margin-top:5px;font-weight:400}
+.doc i{font-style:normal;display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;font-size:12px;margin-right:8px}
+.d1,.d2,.d5{background:#0c1a3a;color:#fff}.d1 i,.d2 i,.d5 i{background:#fff;color:#0c1a3a}
+.d3,.d4{background:#1657d9;color:#fff}.d3 i,.d4 i{background:#fff;color:#1657d9}
+.d1{left:6%;top:34%}.d2{left:49%;top:50%}.d3{left:6%;top:30%}.d4{left:49%;top:46%}.d5{left:27%;top:24%;width:52%}
+.steps{list-style:none;margin:0;padding:0}.steps li{padding:9vh 0;border-bottom:1px solid #d6e2f5;min-height:44vh}
+.steps li:first-child{padding-top:0;min-height:36vh}.steps li:last-child{border:0}
+.n{font:400 54px/1 Georgia,serif;color:#1657d9}.steps li.in .n{color:#0c1a3a}
+.where{display:inline-block;font-size:12px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;margin:14px 0 8px;padding:3px 9px;border-radius:3px}
+.in .where{background:#0c1a3a;color:#fff}.out .where{background:#e3edfd;color:#1657d9}
+.steps h3{font-size:24px;font-family:Georgia,serif;font-weight:400}.steps p{color:#4c5b78;margin:10px 0 0;max-width:440px}
+.cmd{margin-top:20px;background:#0c1a3a;color:#dfe8fa;border-radius:8px;padding:22px 26px}
+.cmd b{display:block;font-size:13px;color:#9dbdf5;margin-bottom:10px;font-weight:600}
 .cmd code{display:block;font:14.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:auto;white-space:pre}
-.cmd small{display:block;margin-top:12px;color:#9aa5c0;font-size:14px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:40px}
-.two ul{list-style:none;margin:16px 0 0;padding:0}.two li{padding:11px 0 11px 30px;border-top:1px solid #e9edf5;position:relative;font-size:16px}
-.two li:before{position:absolute;left:0;top:11px;font-weight:700}.sent li:before{content:"\\2192";color:#0b6f6a}.kept li:before{content:"\\2715";color:#4338ca}
-.kept{background:#11183a;color:#e8ecf6;border-color:#11183a}.kept li{border-color:rgba(255,255,255,.12)}.kept li:before{color:#a5b4fc}
-.note{margin-top:22px;padding:16px 20px;border-radius:12px;background:#fff7e6;border:1px solid #f1d9a3;color:#5c4510;font-size:15.5px}
-.need{margin:26px 0 0;padding:0;list-style:none;counter-reset:n}.need li{counter-increment:n;padding:14px 0 14px 46px;position:relative;border-top:1px solid #e3e8f1}
-.need li:before{content:counter(n);position:absolute;left:0;top:12px;width:30px;height:30px;border-radius:50%;background:#0a0f1f;color:#fff;font-weight:700;font-size:14px;
- display:flex;align-items:center;justify-content:center}
-details{border-top:1px solid #e3e8f1;padding:18px 0}details:last-child{border-bottom:1px solid #e3e8f1}
-summary{cursor:pointer;font-weight:600;font-size:18px;list-style:none;display:flex;justify-content:space-between;gap:16px}
-summary::-webkit-details-marker{display:none}summary:after{content:"+";color:#6366f1;font-size:22px;line-height:1}details[open] summary:after{content:"\\2212"}
-details p{margin:12px 0 0;color:#5a6478;max-width:760px}
-.end{text-align:center;padding:96px 0}.end p{color:#c3cbe0;margin:14px auto 28px;max-width:520px}.end .ctas{justify-content:center}
-footer{background:#070b17;color:#8c97b5;font-size:14px;padding:26px 0}
-@media (max-width:900px){nav a.l{display:none}.hero{grid-template-columns:1fr;padding:32px 0 72px;gap:44px}.stack{height:400px}.layer{width:86%}
- .facts{grid-template-columns:1fr 1fr}.g3,.two{grid-template-columns:1fr}.step{grid-template-columns:1fr}.step.out .card{grid-column:1}.lanes{display:none}section{padding:68px 0}}
-@media (max-width:520px){nav{gap:14px}nav .brand{font-size:16px}nav .btn{padding:8px 12px}.layer{font-size:11.5px;padding:14px}.lb{left:7%}.lc{left:14%}.cmd code{font-size:12.5px}}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.cmd small{display:block;margin-top:12px;color:#a8b6d3;font-size:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0;margin-top:48px;border:1.5px solid #0c1a3a;border-radius:10px;overflow:hidden}
+.two>div{padding:30px 32px}.two ul{list-style:none;margin:16px 0 0;padding:0}.two li{padding:12px 0;border-top:1px solid #d6e2f5;font-size:16px}
+.kept{background:#0c1a3a;color:#e6edfb}.kept h3{color:#fff}.kept li{border-color:rgba(255,255,255,.14)}
+.sent{background:#e3edfd}.sent li{border-color:#c5d7f5}
+.note{margin-top:20px;padding:14px 18px;border-left:3px solid #d99a16;background:#fdf7e8;color:#5a4310;font-size:15.5px}
+.rep{display:grid;grid-template-columns:.9fr 1.1fr;gap:64px;margin-top:52px;align-items:start}
+.paper{background:#fff;border:1px solid #d6e2f5;border-radius:8px;padding:26px;box-shadow:10px 10px 0 #dbe7fa,20px 20px 0 #eaf1fc;position:sticky;top:14vh}
+.paper h4{margin:0 0 4px;font:400 22px Georgia,serif;color:#0c1a3a}.paper .m{font-size:13px;color:#6c7b98;margin-bottom:16px}
+.bar{display:grid;grid-template-columns:118px 1fr 34px;gap:10px;align-items:center;font-size:13.5px;padding:5px 0}
+.bar span:nth-child(2){height:9px;background:#e3edfd;border-radius:2px;overflow:hidden}.bar span span{display:block;height:100%;background:#1657d9;border-radius:2px}
+.bar span:last-child{text-align:right;color:#4c5b78}
+.paper .x{margin-top:14px;padding-top:12px;border-top:1px solid #e3ebf7;font-size:12px;color:#6c7b98}
+dl{margin:0}dt{font-weight:700;color:#0c1a3a;padding-top:18px;border-top:1px solid #d6e2f5}dt:first-child{border:0;padding-top:0}dd{margin:4px 0 18px;color:#4c5b78}
+.adv{display:grid;grid-template-columns:1fr 1fr;gap:0 64px;margin-top:44px}
+.adv div{padding:22px 0;border-top:1px solid #d6e2f5}.adv p{margin:6px 0 0;color:#4c5b78;font-size:16px}
+.need{margin:30px 0 0;padding:0;list-style:none;counter-reset:n;max-width:760px}.need li{counter-increment:n;padding:16px 0 16px 52px;position:relative;border-top:1px solid #d6e2f5}
+.need li:before{content:counter(n);position:absolute;left:0;top:8px;font:400 32px Georgia,serif;color:#1657d9}
+details{border-top:1px solid #d6e2f5;padding:20px 0;max-width:820px}details:last-child{border-bottom:1px solid #d6e2f5}
+summary{cursor:pointer;font-weight:600;font-size:18px;list-style:none;display:flex;justify-content:space-between;gap:16px;color:#0c1a3a}
+summary::-webkit-details-marker{display:none}summary:after{content:"+";color:#1657d9;font-size:22px;line-height:1}details[open] summary:after{content:"\\2212"}
+details p{margin:12px 0 0;color:#4c5b78}
+.end{background:#1657d9;color:#fff;padding:92px 0}.end h2{color:#fff}.end p{color:#d5e3ff;margin:14px 0 28px;max-width:520px;font-size:18px}
+.end .btn.p{background:#fff;color:#1657d9;border-color:#fff}.end .btn.g{background:transparent;color:#fff;border-color:#fff}
+footer{background:#0c1a3a;color:#a8b6d3;font-size:14px;padding:26px 0}
+@media (max-width:900px){nav a.l{display:none}.ps .hd{display:none}.ps .r{grid-template-columns:1fr;gap:12px}.ps .ar{display:none}.ps .r>span:first-child{padding:0}.hero{grid-template-columns:1fr;gap:28px;padding-top:24px}.stack{height:470px}.sheet{width:84%}.s2{left:8%}.s3{left:14%}
+ .cols,.two,.rep,.adv,.story{grid-template-columns:1fr}.cols div+div{border-left:0;padding-left:0;border-top:1px solid #d6e2f5}.cols div{padding:22px 0}
+ .stage{display:none}.steps li,.steps li:first-child{min-height:0;padding:34px 0}.paper{position:static;margin-right:20px}.rep{gap:44px}section{padding:72px 0}.hint{display:none}}
+@media (max-width:520px){nav{gap:14px}nav .btn{padding:8px 12px}.sheet{font-size:11.5px;padding:14px}.cmd code{font-size:12.5px}.bar{grid-template-columns:96px 1fr 30px}}
+@media (prefers-reduced-motion:no-preference){@supports (animation-timeline:view()){
+ .s1{animation:up1 linear both;animation-timeline:scroll(root);animation-range:0 620px}
+ .s2{animation:up2 linear both;animation-timeline:scroll(root);animation-range:0 620px}
+ .s3{animation:up3 linear both;animation-timeline:scroll(root);animation-range:0 620px}
+ @keyframes up1{to{transform:translate(-18px,-70px) rotate(-7deg)}}
+ @keyframes up2{to{transform:translate(8px,-18px) rotate(3deg)}}
+ @keyframes up3{to{transform:translate(26px,44px) rotate(-2deg)}}
+ .rise{animation:rise linear both;animation-timeline:view();animation-range:entry 0% entry 38%}
+ @keyframes rise{from{opacity:0;transform:translateY(34px)}}
+ .story{view-timeline-name:--how;view-timeline-axis:block}
+ .doc{animation:linear both;animation-timeline:--how}
+ .d1{animation-name:d1;animation-range:contain 0% contain 22%}
+ .d2{animation-name:d2;animation-range:contain 16% contain 44%}
+ .d3{animation-name:d3;animation-range:contain 38% contain 64%}
+ .d4{animation-name:d4;animation-range:contain 58% contain 84%}
+ .d5{animation-name:d5;animation-range:contain 78% contain 100%}
+ @keyframes d1{0%{opacity:0;transform:translateY(-40px)}45%{opacity:1;transform:none}100%{opacity:.25;transform:none}}
+ @keyframes d2{0%{opacity:0;transform:translateX(-70%)}45%{opacity:1;transform:none}100%{opacity:.25;transform:none}}
+ @keyframes d3{0%{opacity:0;transform:translateY(-150%)}55%{opacity:1;transform:none}100%{opacity:.25;transform:none}}
+ @keyframes d4{0%{opacity:0;transform:translateX(-70%)}45%{opacity:1;transform:none}100%{opacity:.25;transform:none}}
+ @keyframes d5{0%{opacity:0;transform:translateY(190%)}70%,100%{opacity:1;transform:none}}
+ .bar span span{animation:grow linear both;animation-timeline:view();animation-range:entry 20% cover 45%;transform-origin:left}
+ @keyframes grow{from{transform:scaleX(0)}}
+}}
 """
 
 
-def render(lang="en", contact="", origin="https://your-portal"):
+def render(lang="es", contact="", origin="https://your-portal"):
     """The home page as one HTML string. `contact` is an optional https or mailto link for people without an account."""
     lang = "es" if lang == "es" else "en"
     t, e = T[lang], escape
     other = "en" if lang == "es" else "es"
     ask = f'<a class="btn g" href="{e(contact, quote=True)}" rel="noopener">{t["cta3"]}</a>' if contact else ""
-    anchors = ("how", "report", "privacy", "faq")
+    anchors = ("problem", "how", "report", "privacy", "faq") if lang == "es" else ("how", "report", "privacy", "faq")
     out = [f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
            f'<title>{e(t["title"])}</title><meta name="description" content="{e(t["desc"], quote=True)}"><style>{CSS}</style></head><body>',
-           '<header class="dark"><div class="wrap"><nav><a class="brand" href="/"><span class="logo"></span>Shadow AI Audit</a>']
+           '<header class="top"><div class="wrap"><nav><a class="brand" href="/"><span class="mark"></span>Shadow AI Audit</a>']
     out += [f'<a class="l" href="#{a}">{e(n)}</a>' for a, n in zip(anchors, t["nav"])]
-    out.append(f'<a href="/?lang={other}">{t["other"]}</a><a class="btn g" href="/app">{t["signin"]}</a></nav>')
-    out.append(f'<div class="hero"><div><div class="eyebrow">{t["eyebrow"]}</div><h1>{e(t["h1"])}<span>{e(t["h1b"])}</span></h1>'
-               f'<p class="lead">{e(t["lead"])}</p><div class="ctas"><a class="btn p" href="#how">{t["cta1"]}</a>'
-               f'<a class="btn g" href="/app">{t["cta2"]}</a>{ask}</div></div>')
-    out.append(f'<div class="stack" role="img" aria-label="{e(t["ex"], quote=True)}">'
-               f'<div class="layer la"><b>1 · {t["l1"]}</b><i>{t["l1s"]}</i>10:42:07 src=10.20.4.118 user=m.rojas<br>dst=chatgpt.com sent=48210 action=allow<br>'
+    out.append(f'<a class="btn g" href="/app">{t["signin"]}</a></nav>')
+    out.append(f'<div class="hero"><div><h1>{e(t["h1"])}<em>{e(t["h1b"])}</em></h1>'
+               f'<p class="lead">{e(t["lead"])}</p><div class="ctas"><a class="btn p" href="/app">{t["cta2"]}</a>'
+               f'<a class="btn g" href="#how">{t["cta1"]}</a>{ask}</div><div class="hint">{e(t["scroll"])}</div></div>')
+    out.append(f'<div class="stack" role="img" aria-label="{e(t["ex"], quote=True)}"><div class="cap">{t["ex"]}</div>'
+               f'<div class="sheet s1"><b>1 · {t["l1"]}<span>{t["tag"][0]}</span></b>10:42:07 src=10.20.4.118 user=m.rojas<br>dst=chatgpt.com sent=48210 action=allow<br>'
                '10:42:09 src=10.20.7.31 user=c.vega<br>dst=claude.ai sent=912004 action=allow</div>'
-               f'<div class="layer lb"><b>2 · {t["l2"]}</b><i>{t["l2s"]}</i>10:42:07 <span class="tok">user-3fa9c1d07b2e</span><br>chatgpt.com sent=48210 allow<br>'
-               '10:42:09 <span class="tok">user-9be2047ac5f1</span><br>claude.ai sent=912004 allow</div>'
-               f'<div class="layer lc"><b>3 · {t["l3"]}</b><i>{t["l3s"]}</i>'
-               '<div class="row"><span><span class="nm">m.rojas</span> · Finance</span><span>ChatGPT</span></div>'
-               '<div class="row"><span><span class="nm">c.vega</span> · Legal</span><span>Claude · 0.9 MB</span></div>'
-               '<div class="row"><span><span class="nm">10.20.9.54</span> · IT</span><span>GitHub Copilot</span></div></div>'
-               f'<div class="cap">{t["ex"]}</div></div></div></div>')
-    out.append('<div class="facts">' + "".join(f"<div><strong>{e(a)}</strong><span>{e(b)}</span></div>" for a, b in t["facts"]) + "</div></header>")
+               f'<div class="sheet s2"><b>2 · {t["l2"]}<span>{t["tag"][1]}</span></b>10:42:07 <u>user-3fa9c1d07b2e</u><br>chatgpt.com sent=48210 allow<br>'
+               '10:42:09 <u>user-9be2047ac5f1</u><br>claude.ai sent=912004 allow</div>'
+               f'<div class="sheet s3"><b>3 · {t["l3"]}<span>{t["tag"][2]}</span></b>'
+               '<div class="rw"><span><strong>m.rojas</strong> · Finanzas</span><span>ChatGPT</span></div>'
+               '<div class="rw"><span><strong>c.vega</strong> · Legal</span><span>Claude · 0.9 MB</span></div>'
+               '<div class="rw"><span><strong>10.20.9.54</strong> · TI</span><span>GitHub Copilot</span></div></div></div></div></div>'
+               f'<div class="works"><div class="wrap"><b>{t["works"]}</b>{VENDORS}</div></div></header>')
 
-    def cards(items):
-        return '<div class="g3">' + "".join(f'<div class="card"><h3>{e(a)}</h3><p>{e(b)}</p></div>' for a, b in items) + "</div>"
+    def cols(items):
+        return '<div class="cols rise">' + "".join(f"<div><h3>{e(a)}</h3><p>{e(b)}</p></div>" for a, b in items) + "</div>"
 
-    out.append(f'<section><div class="wrap"><h2>{e(t["why_h"])}</h2><p class="sub">{e(t["why_p"])}</p>{cards(t["why"])}</div></section>')
-    out.append(f'<section class="alt" id="how"><div class="wrap"><h2>{t["how_h"]}</h2><p class="sub">{e(t["how_p"])}</p>'
-               f'<div class="lanes"><div class="a">{t["in"]}</div><div class="b">{t["out"]}</div></div><div class="flow">')
+    out.append(f'<section><div class="wrap"><h2 class="rise">{e(t["why_h"])}</h2><p class="sub rise">{e(t["why_p"])}</p>{cols(t["why"])}</div></section>')
+    if lang == "es":
+        q = PROBLEM
+        out.append(f'<section class="tint" id="problem"><div class="wrap"><h2 class="rise">{q["h"]}</h2><p class="sub rise">{q["p"]}</p><div class="ps">'
+                   f'<div class="hd"><span>{q["a"]}</span><span></span><span>{q["b"]}</span></div>'
+                   + "".join(f'<div class="r rise"><span>{e(a)}</span><span class="ar">&rarr;</span><span>{e(b)}</span></div>' for a, b in q["rows"])
+                   + "</div></div></section>")
+    d = t["docs"]
+    out.append(f'<section id="how"><div class="wrap"><h2 class="rise">{t["how_h"]}</h2><p class="sub rise">{e(t["how_p"])}</p><div class="story">'
+               f'<div class="stage" aria-hidden="true"><div class="zone net">{t["in"]}'
+               f'<div class="doc d1"><i>1</i>{e(d[0])}<small>shadowai-agent.pyz</small></div>'
+               f'<div class="doc d2"><i>2</i>{e(d[1])}<small>m.rojas → user-3fa9c1…</small></div>'
+               f'<div class="doc d5"><i>5</i>{e(d[4])}<small>m.rojas · Finanzas · ChatGPT</small></div></div>'
+               f'<div class="zone cloud">{t["out"]}'
+               f'<div class="doc d3"><i>3</i>{e(d[2])}<small>user-3fa9c1… chatgpt.com</small></div>'
+               f'<div class="doc d4"><i>4</i>{e(d[3])}<small>user-3fa9c1… · ChatGPT</small></div></div></div><ol class="steps">')
     for n, (side, head, body) in enumerate(t["steps"], 1):
-        out.append(f'<div class="step {side}"><div class="card"><span class="where">{t[side]}</span><span class="num">{n}</span>'
-                   f'<h3>{e(head)}</h3><p>{e(body)}</p></div></div>')
-    out.append(f'</div><div class="cmd"><b>{t["cmd"]}</b><code>python3 shadowai-agent.pyz {e(origin)} /path/to/logs --user your-user</code>'
+        out.append(f'<li class="{side}"><div class="n">{n}</div><span class="where">{t[side]}</span><h3>{e(head)}</h3><p>{e(body)}</p></li>')
+    out.append(f'</ol></div><div class="cmd rise"><b>{t["cmd"]}</b><code>python3 shadowai-agent.pyz {e(origin)} /path/to/logs --user your-user</code>'
                f'<small>{e(t["cmd_n"])}</small></div></div></section>')
     lst = lambda items: "<ul>" + "".join(f"<li>{e(i)}</li>" for i in items) + "</ul>"
-    out.append(f'<section id="privacy"><div class="wrap"><h2>{e(t["priv_h"])}</h2><p class="sub">{e(t["priv_p"])}</p><div class="two">'
-               f'<div class="card sent"><h3>{t["leaves_h"]}</h3>{lst(t["leaves"])}</div><div class="card kept"><h3>{t["stays_h"]}</h3>{lst(t["stays"])}</div></div>'
+    out.append(f'<section class="tint" id="privacy"><div class="wrap"><h2 class="rise">{e(t["priv_h"])}</h2><p class="sub rise">{e(t["priv_p"])}</p><div class="two rise">'
+               f'<div class="sent"><h3>{t["leaves_h"]}</h3>{lst(t["leaves"])}</div><div class="kept"><h3>{t["stays_h"]}</h3>{lst(t["stays"])}</div></div>'
                f'<div class="note">{e(t["priv_n"])}</div></div></section>')
-    out.append(f'<section class="alt" id="report"><div class="wrap"><h2>{e(t["rep_h"])}</h2><p class="sub">{e(t["rep_p"])}</p>{cards(t["rep"])}'
-               f'<p class="sub" style="margin-top:28px">{e(t["fmt"])}</p></div></section>')
-    out.append(f'<section><div class="wrap"><h2>{e(t["adv_h"])}</h2>{cards(t["adv"])}</div></section>')
-    out.append(f'<section class="alt"><div class="wrap"><h2>{t["need_h"]}</h2><ol class="need">' + "".join(f"<li>{e(i)}</li>" for i in t["need"]) + "</ol></div></section>")
-    out.append(f'<section id="faq"><div class="wrap"><h2>{t["faq_h"]}</h2><div style="margin-top:32px">'
+    bars = "".join(f'<div class="bar"><span>{n}</span><span><span style="width:{w}%"></span></span><span>{v}</span></div>'
+                   for n, w, v in (("ChatGPT", 100, 41), ("Microsoft Copilot", 68, 28), ("Claude", 46, 19), ("Gemini", 34, 14), ("GitHub Copilot", 22, 9)))
+    out.append(f'<section id="report"><div class="wrap"><h2 class="rise">{e(t["rep_h"])}</h2><p class="sub rise">{e(t["rep_p"])}</p><div class="rep">'
+               f'<div class="paper"><h4>{e(t["rep"][0][0])}</h4><div class="m">{e(t["rep"][2][0])}</div>{bars}<div class="x">{t["ex"]}</div></div><dl>'
+               + "".join(f"<dt>{e(a)}</dt><dd>{e(b)}</dd>" for a, b in t["rep"]) + f'<dt>{e(t["fmt"])}</dt></dl></div></div></section>')
+    out.append(f'<section class="tint"><div class="wrap"><h2 class="rise">{e(t["adv_h"])}</h2><div class="adv">'
+               + "".join(f"<div><h3>{e(a)}</h3><p>{e(b)}</p></div>" for a, b in t["adv"]) + "</div></div></section>")
+    out.append(f'<section><div class="wrap"><h2 class="rise">{t["need_h"]}</h2><ol class="need">' + "".join(f"<li>{e(i)}</li>" for i in t["need"]) + "</ol></div></section>")
+    out.append(f'<section class="tint" id="faq"><div class="wrap"><h2 class="rise">{t["faq_h"]}</h2><div style="margin-top:36px">'
                + "".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q, a in t["faq"]) + "</div></div></section>")
-    out.append(f'<div class="dark"><div class="wrap end"><h2>{e(t["end_h"])}</h2><p>{e(t["end_p"])}</p><div class="ctas">'
+    out.append(f'<div class="end"><div class="wrap"><h2>{e(t["end_h"])}</h2><p>{e(t["end_p"])}</p><div class="ctas">'
                f'<a class="btn p" href="/app">{t["cta2"]}</a>{ask}</div></div></div>'
                f'<footer><div class="wrap">{e(t["foot"])}</div></footer></body></html>')
     return "".join(out)
