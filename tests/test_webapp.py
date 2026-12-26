@@ -177,6 +177,18 @@ class WebTest(unittest.TestCase):
             admin.call("POST", "/api/requests/remove", {"id": r["id"]})
         self.assertEqual(admin.call("GET", "/api/requests")[1]["requests"], [])
 
+    def test_self_evaluation_page(self):
+        from shadowai import homepage
+        c = Client(self.port)
+        page = c.call("GET", "/evaluacion", raw=True)[1].decode()
+        data = json.loads(re.search(r'id="ev">(.*?)</script>', page, re.S).group(1))
+        self.assertTrue(set(data["fines"]) - {"otro"} <= set(data["countries"]) <= set(homepage.PLACES))
+        lenses = [q["lens"] for q in data["questions"] if "lens" in q]
+        self.assertEqual({k: lenses.count(k) for k in lenses}, {key: 2 for key, *_ in data["lenses"]})
+        self.assertTrue(all(q["todo"] for q in data["questions"] if "lens" in q))
+        self.assertIn('<option value="Perú" selected>', c.call("GET", "/solicitar?pais=Per%C3%BA", raw=True)[1].decode())
+        self.assertNotIn("<x>", c.call("GET", "/solicitar?pais=%3Cx%3E", raw=True)[1].decode())
+
     def test_chile_card_counts_down_and_then_says_in_force(self):
         import datetime
         from shadowai import homepage

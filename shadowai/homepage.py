@@ -38,7 +38,7 @@ FAQ = [
 ]
 
 STATIC = {      # public path -> content type
-    "scrollcraft.js": "text/javascript; charset=utf-8", "scrollcraft.css": "text/css; charset=utf-8", "home.js": "text/javascript; charset=utf-8", "demo.js": "text/javascript; charset=utf-8",
+    "scrollcraft.js": "text/javascript; charset=utf-8", "scrollcraft.css": "text/css; charset=utf-8", "home.js": "text/javascript; charset=utf-8", "demo.js": "text/javascript; charset=utf-8", "eval.js": "text/javascript; charset=utf-8",
     "site.css": "text/css; charset=utf-8", "archivo.woff2": "font/woff2", "icon.svg": "image/svg+xml", "LICENSES.txt": "text/plain; charset=utf-8",
     **{f"informe-{n}.webp": "image/webp" for n in (1, 2, 3, 5)}, **{f"capa-{n}.svg": "image/svg+xml" for n in range(1, 7)}, **{f"cerro-{n}.svg": "image/svg+xml" for n in "abc"},
 }
@@ -68,8 +68,9 @@ def sample(path):
         return fh.read(), ctype, name
 
 
-def _shell(title, desc, body, home=False):
+def _shell(title, desc, body, home=False, page=""):
     links = "".join(f'<a class="l" href="/#{a}">{n}</a>' for a, n in (("ley", "La ley"), ("informe", "El informe"), ("paises", "Países")))
+    links += '<a class="l" href="/evaluacion">Evalúe su riesgo</a>'
     op = operator()
     who = " · ".join(e(x) for x in (op["name"], op["info"]) if x)
     mail = f'<a href="mailto:{e(op["email"], quote=True)}">{e(op["email"])}</a>' if op["email"] else ""
@@ -81,7 +82,7 @@ def _shell(title, desc, body, home=False):
     return (f'<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<link rel="icon" href="{asset("icon.svg")}"><title>{e(title)}</title><meta name="description" content="{e(desc, quote=True)}"><link rel="preload" href="{asset("archivo.woff2")}" as="font" type="font/woff2" crossorigin>'
             f'<style>@font-face{{font-family:Archivo;src:url({asset("archivo.woff2")}) format("woff2");font-weight:100 900;font-display:swap}}</style>'
-            f'{css}<link rel="stylesheet" href="{asset("site.css")}">{noscript}</head><body class="{"home" if home else ""}">'
+            f'{css}<link rel="stylesheet" href="{asset("site.css")}">{noscript}</head><body class="{"home" if home else page}">'
             f'<header class="nav"><div class="wrap"><a class="brand" href="/">Shadow AI Audit</a>{links}<a href="/app?lang=es">Ingresar</a><a class="btn p" href="/solicitar">Solicitar una auditoría</a></div></header>'
             f'<main>{body}</main>'
             f'<footer><div class="wrap"><p>{"<strong>" + who + "</strong><br>" if who else ""}Vemos conexiones, no el contenido de los mensajes.</p>'
@@ -128,7 +129,7 @@ def render(today=None):
                + "".join(f'<div class="fld"><span>{e(k)}</span><b>{e(v)}</b></div>' for k, v in RECORD) + '</div></div></div></div></div>'
                '<div class="wrap copies"><div class="copy top" data-sc-cue="0 .2 0 .6"><h1>¿Qué datos de sus clientes terminan en la IA?</h1>'
                '<p class="lead">La ley hace responsable a su empresa. Nosotros le mostramos dónde está el riesgo.</p>'
-               f'<div class="ctas">{CTA}<a class="btn g" href="#informe">Ver el informe</a></div></div>'
+               f'<div class="ctas">{CTA}<a class="btn g" href="/evaluacion">Evalúe su riesgo</a></div></div>'
                '<div class="copy in" data-sc-cue=".36 .62 .2 .15"><h2>Alguien quiere ahorrar tiempo.</h2><p class="lead">Pega la ficha de una clienta en una IA.</p></div>'
                '<div class="copy in" data-sc-cue=".62 1 .25 0"><h2>Los datos ya salieron.</h2><p class="lead">Y nadie en la gerencia se enteró.</p></div></div></div></section>')
     # 2. The law, as one sentence in front of the mountains
@@ -158,6 +159,8 @@ def render(today=None):
     out.append('<section class="lands" id="paises" data-sc-act="pan" data-sc-span="3.6"><div data-sc-stage><div class="ridge p1" aria-hidden="true"></div><div class="ridge p2" aria-hidden="true"></div>'
                '<div class="rail" data-sc-pan=".02"><div class="intro"><h2>La exigencia crece en toda la región</h2></div>' + cards
                + '<div class="intro end-c"><h3>¿Está en otro país?</h3><p>Cuéntenos cuál.</p>' + CTA + '<p class="meta">Información general, no asesoría legal. Revisada el 26-12-2026.</p></div></div></div></section>')
+    out.append('<section class="self"><div class="wrap"><h2 data-sc-in>¿Y su empresa, qué riesgo corre?</h2><div data-sc-in><p>Nueve preguntas para gerentes. Sin tecnicismos y sin dejar sus datos.</p>'
+               '<a class="btn w" href="/evaluacion">Hacer la autoevaluación</a></div></div></section>')
     # 6. How it works and what it does not do
     out.append('<section class="how"><div class="wrap"><h2 data-sc-in>Usted pide. TI ejecuta un archivo. Usted recibe el informe.</h2>'
                '<div class="trio" data-sc-in data-sc-stagger="80"><p><b>Sin exponer nombres.</b> Se reemplazan por códigos antes de salir, o todo se procesa en un equipo suyo.</p>'
@@ -206,6 +209,66 @@ def render_it(origin="https://su-portal"):
             '<h2>Preguntas</h2>' + "".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q, a in FAQ)
             + '<p class="meta">Archivos del ejemplo: <a href="/ejemplo/informe-completo.pdf">informe completo (PDF)</a> y <a href="/ejemplo/datos.xlsx">datos de respaldo (Excel)</a>.</p></div></section>')
     return _shell("Ficha técnica para TI · Shadow AI Audit", "Cómo se ejecuta la auditoría, qué datos salen de la red y qué puede detectar.", body)
+
+
+YES = [["Sí", 0], ["En parte", 1], ["No", 2], ["No lo sé", 2]]
+BCN = "https://www.bcn.cl/leychile/navegar?idNorma=1209272"
+# Self-evaluation for managers. "lens" groups a protection; questions without it measure how much is exposed.
+EVAL = {
+    "country": "¿En qué país está su empresa?",
+    "countries": ["Chile", "Argentina", "Perú", "México", "Otro país"],
+    "questions": [
+        {"id": "uso", "lens": "dinero", "q": "¿Sabe qué herramientas de IA usa su gente hoy?", "help": "Por ejemplo ChatGPT, Copilot o Gemini, aprobadas o no.", "a": YES,
+         "todo": ["Averigüe qué IA se usa", "Pida a cada jefatura una lista esta semana y compárela con lo que muestra una auditoría."]},
+        {"id": "reglas", "lens": "clientes", "q": "¿Está por escrito qué datos no se pueden poner en una IA?", "a": YES,
+         "todo": ["Escriba una regla de una página", "Diga qué datos nunca van a una IA: documentos de identidad, salud, deudas y claves. Envíela a todos."]},
+        {"id": "cuentas", "lens": "clientes", "q": "¿Su gente usa cuentas de IA contratadas por la empresa, y no cuentas personales?", "a": YES,
+         "todo": ["Ofrezca una herramienta aprobada", "Con una cuenta de empresa puede fijar condiciones sobre los datos. Con una personal, no."]},
+        {"id": "delicados", "q": "¿Guarda datos delicados de personas?", "help": "Salud, deudas, huellas, datos de niños.", "a": [["No", 0], ["Algunos", 1], ["Sí, muchos", 2], ["No lo sé", 2]]},
+        {"id": "cuantas", "q": "¿De cuántas personas tiene datos?", "help": "Clientes, pacientes, alumnos y trabajadores.", "a": [["Menos de 1.000", 0], ["Entre 1.000 y 50.000", 1], ["Más de 50.000", 2], ["No lo sé", 2]]},
+        {"id": "cargo", "lens": "ley", "q": "¿Hay una persona a cargo de proteger los datos personales?", "a": YES,
+         "todo": ["Nombre a un responsable", "Una persona con nombre y tiempo asignado, que informe a la gerencia."]},
+        {"id": "aviso", "lens": "dinero", "q": "Si mañana se filtran datos, ¿sabe a quién avisar y en qué plazo?", "a": YES,
+         "todo": ["Prepare el aviso antes del problema", "Defina quién decide, a quién se avisa y qué se dice a los clientes. Pida a su abogado que confirme el plazo."]},
+        {"id": "pruebas", "lens": "ley", "q": "Si la autoridad pregunta, ¿puede mostrar qué hizo para proteger los datos?", "a": YES,
+         "todo": ["Junte sus pruebas", "Guarde en un solo lugar la regla, las capacitaciones, los contratos y los informes."]},
+    ],
+    "levels": [["Riesgo bajo", "Tiene lo básico en orden."], ["Riesgo medio", "Todavía puede ordenarlo con calma."], ["Riesgo alto", "Conviene llevarlo a la próxima reunión de gerencia."]],
+    "states": ["En orden", "Con dudas", "Expuesto"],
+    "lenses": [
+        ["ley", "Cumplimiento", ["Hay responsable y hay pruebas de lo que se hizo.", "Podría responder a la autoridad solo en parte.", "Hoy le costaría demostrar que protegió los datos."]],
+        ["dinero", "Dinero", ["Sabe qué se usa y cómo reaccionar. Eso reduce el costo de un incidente.", "Un incidente le tomaría por sorpresa en algún punto, y la demora cuesta.",
+                              "Investigar, avisar y defenderse cuesta más cuando se parte de cero."]],
+        ["clientes", "Confianza de sus clientes", ["Su gente sabe qué puede compartir y dónde.", "Hay reglas o cuentas a medias: depende del criterio de cada persona.",
+                                                 "Los datos de un cliente podrían terminar en una cuenta personal."]],
+    ],
+    # Checked on 2026-12-26 against official sources: art. 35, 36 and sixth transitory article of Ley 21.719; UTM of December 2026 (SII): $72.802
+    "fines": {
+        "Chile": {"title": "Multas máximas en Chile", "bars": [["Leve", 5000, "5.000 UTM", "unos $364 millones"], ["Grave", 10000, "10.000 UTM", "unos $728 millones"], ["Gravísima", 20000, "20.000 UTM", "unos $1.456 millones"]],
+                  "text": ["Son topes, no lo que paga una empresa típica. La ley rige desde el 15 de octubre de 2027.",
+                           "Una empresa que no es pequeña y ya fue sancionada dos o más veces en 30 meses puede llegar al 2% o 4% de sus ingresos anuales, según la gravedad.",
+                           "Durante los primeros 12 meses, las empresas de menor tamaño pueden recibir una amonestación escrita en vez de una multa."],
+                  "links": [["Ley 21.719", BCN], ["Fecha de inicio", "https://www.bcn.cl/leychile/navegar?idNorma=1230520"], ["UTM diciembre 2026", "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm"]]},
+        "Perú": {"title": "Multas en Perú", "big": "Hasta 100 UIT",
+                 "text": ["Es el tope para una infracción muy grave, y no puede superar el 10% de los ingresos brutos anuales.", "En enero de 2026 la autoridad multó a un banco con S/ 326.700 por el uso indebido de datos biométricos."],
+                 "links": [["Ley 29733", "https://cdn.www.gob.pe/uploads/document/file/272360/Ley%20N%C2%BA%2029733.pdf.pdf"], ["Multa de enero de 2026", "https://www.gob.pe/institucion/minjus/noticias/1333997-minjusdh-multa-a-bancos-por-uso-indebido-de-datos-biometricos-y-alerta-a-ciudadanos-sobre-sus-derechos"]]},
+        "México": {"title": "Multas máximas en México", "big": "320.000 UMA", "text": ["Unos $37,5 millones de pesos mexicanos con la UMA de 2026. Es un tope, no lo que paga una empresa típica.", "Puede aumentar si se trata de datos sensibles."],
+                   "links": [["Ley federal, artículo 59", "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf"], ["UMA 2026", "https://www.inegi.org.mx/contenidos/saladeprensa/boletines/2026/uma/uma2026.pdf"]]},
+        "Argentina": {"title": "Sanciones en Argentina", "big": "Más que una multa", "text": ["La autoridad puede apercibir, multar, suspender y hasta clausurar o cancelar la base de datos.", "Para muchas empresas, perder el uso de su base de clientes pesa más que la multa."],
+                      "links": [["Ley 25.326, artículo 31", "https://www.argentina.gob.ar/normativa/nacional/ley-25326-64790/actualizacion"]]},
+        "otro": {"title": "Las multas dependen de su país", "text": ["Pida a su asesor legal el monto máximo y el plazo para avisar de un incidente.", "Cuéntenos su país en la solicitud y lo revisamos con usted."], "links": []},
+    },
+    "note": "Orientación según sus respuestas: no mide su empresa ni reemplaza a su asesor legal. Sus respuestas no salen de este navegador; solo el país pasa al formulario si solicita una auditoría. Información legal revisada el 26-12-2026.",
+}
+
+
+def render_eval():
+    land = '<div class="land" aria-hidden="true">' + "".join(f'<img src="{asset(f"capa-{n}.svg")}" alt="" width="1600" height="1000">' for n in range(1, 7)) + "</div>"
+    body = ('<section class="evq" id="evq">' + land + '<div class="wrap"><h1>¿Qué riesgo corre su empresa?</h1><p class="lead">Responda como gerente. No necesita saber de tecnología.</p>'
+            '<div class="qcard" id="quiz"><noscript><p>Para responder necesita activar JavaScript. También puede <a href="/solicitar">escribirnos</a>.</p></noscript></div>'
+            '<p class="priv">Sus respuestas no salen de este navegador.</p></div></section><section class="res" id="res" hidden><div class="wrap"></div></section>'
+            f'<script type="application/json" id="ev">{json.dumps(EVAL, ensure_ascii=False).replace("<", chr(92) + "u003c")}</script><script src="{asset("eval.js")}"></script>')
+    return _shell("Autoevaluación: el riesgo de su empresa con la IA y los datos personales", "Nueve preguntas para gerentes: cumplimiento, dinero y confianza de sus clientes.", body, page="ev")
 
 
 FIELDS = (("nombre", "Nombre", "text", 80, True), ("empresa", "Empresa", "text", 100, True), ("correo", "Correo de trabajo", "email", 120, True), ("telefono", "Teléfono (opcional)", "tel", 40, False))

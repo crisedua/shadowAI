@@ -54,7 +54,7 @@ upload of original log files is meant for small samples only.
 The portal's only dependency is the Postgres driver `pg8000` (installed by the web host from `pyproject.toml`);
 the analyser and the agent use the standard library only.
 
-The public home page is at `/` (Spanish, written for managers; text and country facts in `shadowai/homepage.py`). `/ficha-ti` is the technical sheet, `/demostracion` the sample dashboard and `/app` the sign-in.
+The public home page is at `/` (Spanish, written for managers; text and country facts in `shadowai/homepage.py`). `/evaluacion` is the self-evaluation for managers (questions, scoring texts and fines in `EVAL`; answers stay in the browser), `/ficha-ti` is the technical sheet, `/demostracion` the sample dashboard and `/app` the sign-in.
 Audit requests come in through `/solicitar` and are listed in the portal for the administrator (kept 12 months, no e-mail is sent).
 The privacy policy is at `/privacidad`. Set these to show who runs the service in the footer and the policy; unset values are left out:
 `SHADOWAI_OPERATOR` (legal name), `SHADOWAI_OPERATOR_INFO` (tax ID, address, phone), `SHADOWAI_CONTACT_EMAIL`.

@@ -271,13 +271,16 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
                 raise public_page(homepage.render())
             if method == "GET" and path == "/demostracion":
                 raise public_page(homepage.render_demo())
+            if method == "GET" and path == "/evaluacion":
+                raise public_page(homepage.render_eval())
             if method == "GET" and path == "/ficha-ti":
                 origin = ("https://" if secure_cookie else "http://") + re.sub(r"[^\w.:-]", "", environ.get("HTTP_HOST", "your-portal"))
                 raise public_page(homepage.render_it(origin))
             if method == "GET" and path == "/privacidad":
                 raise public_page(homepage.render_privacy(retention))
             if method == "GET" and path == "/solicitar":
-                raise public_page(homepage.render_request(sent="ok=1" in environ.get("QUERY_STRING", "").split("&")))
+                asked = parse_qs(environ.get("QUERY_STRING", ""))           # the self-evaluation passes the country on
+                raise public_page(homepage.render_request({"pais": asked.get("pais", [""])[0]}, sent=asked.get("ok") == ["1"]))
             if method == "GET" and path in homepage.SAMPLES:
                 data, ctype, name = homepage.sample(path)
                 raise Reply(200, data, ctype, {"Cache-Control": "public, max-age=3600", "Content-Disposition": f'attachment; filename="{name}"'})
