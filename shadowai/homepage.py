@@ -212,8 +212,7 @@ def render_it(origin="https://su-portal"):
 
 
 YES = [["Sí", 0], ["En parte", 1], ["No", 2], ["No lo sé", 2]]
-BCN = "https://www.bcn.cl/leychile/navegar?idNorma=1209272"
-# Self-evaluation for managers. "lens" groups a protection; questions without it measure how much is exposed.
+# Self-evaluation for managers. No fines on purpose: it should inform, not scare. "lens" groups a protection; questions without it measure how much is exposed.
 EVAL = {
     "country": "¿En qué país está su empresa?",
     "countries": ["Chile", "Argentina", "Perú", "México", "Otro país"],
@@ -242,23 +241,7 @@ EVAL = {
         ["clientes", "Confianza de sus clientes", ["Su gente sabe qué puede compartir y dónde.", "Hay reglas o cuentas a medias: depende del criterio de cada persona.",
                                                  "Los datos de un cliente podrían terminar en una cuenta personal."]],
     ],
-    # Checked on 2026-12-26 against official sources: art. 35, 36 and sixth transitory article of Ley 21.719; UTM of December 2026 (SII): $72.802
-    "fines": {
-        "Chile": {"title": "Multas máximas en Chile", "bars": [["Leve", 5000, "5.000 UTM", "unos $364 millones"], ["Grave", 10000, "10.000 UTM", "unos $728 millones"], ["Gravísima", 20000, "20.000 UTM", "unos $1.456 millones"]],
-                  "text": ["Son topes, no lo que paga una empresa típica. La ley rige desde el 15 de octubre de 2027.",
-                           "Una empresa que no es pequeña y ya fue sancionada dos o más veces en 30 meses puede llegar al 2% o 4% de sus ingresos anuales, según la gravedad.",
-                           "Durante los primeros 12 meses, las empresas de menor tamaño pueden recibir una amonestación escrita en vez de una multa."],
-                  "links": [["Ley 21.719", BCN], ["Fecha de inicio", "https://www.bcn.cl/leychile/navegar?idNorma=1230520"], ["UTM diciembre 2026", "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm"]]},
-        "Perú": {"title": "Multas en Perú", "big": "Hasta 100 UIT",
-                 "text": ["Es el tope para una infracción muy grave, y no puede superar el 10% de los ingresos brutos anuales.", "En enero de 2026 la autoridad multó a un banco con S/ 326.700 por el uso indebido de datos biométricos."],
-                 "links": [["Ley 29733", "https://cdn.www.gob.pe/uploads/document/file/272360/Ley%20N%C2%BA%2029733.pdf.pdf"], ["Multa de enero de 2026", "https://www.gob.pe/institucion/minjus/noticias/1333997-minjusdh-multa-a-bancos-por-uso-indebido-de-datos-biometricos-y-alerta-a-ciudadanos-sobre-sus-derechos"]]},
-        "México": {"title": "Multas máximas en México", "big": "320.000 UMA", "text": ["Unos $37,5 millones de pesos mexicanos con la UMA de 2026. Es un tope, no lo que paga una empresa típica.", "Puede aumentar si se trata de datos sensibles."],
-                   "links": [["Ley federal, artículo 59", "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf"], ["UMA 2026", "https://www.inegi.org.mx/contenidos/saladeprensa/boletines/2026/uma/uma2026.pdf"]]},
-        "Argentina": {"title": "Sanciones en Argentina", "big": "Más que una multa", "text": ["La autoridad puede apercibir, multar, suspender y hasta clausurar o cancelar la base de datos.", "Para muchas empresas, perder el uso de su base de clientes pesa más que la multa."],
-                      "links": [["Ley 25.326, artículo 31", "https://www.argentina.gob.ar/normativa/nacional/ley-25326-64790/actualizacion"]]},
-        "otro": {"title": "Las multas dependen de su país", "text": ["Pida a su asesor legal el monto máximo y el plazo para avisar de un incidente.", "Cuéntenos su país en la solicitud y lo revisamos con usted."], "links": []},
-    },
-    "note": "Orientación según sus respuestas: no mide su empresa ni reemplaza a su asesor legal. Sus respuestas no salen de este navegador; solo el país pasa al formulario si solicita una auditoría. Información legal revisada el 26-12-2026.",
+    "note": "Orientación según sus respuestas: no mide su empresa ni reemplaza a su asesor legal. Sus respuestas no salen de este navegador; solo el país pasa al formulario si solicita una auditoría.",
 }
 
 

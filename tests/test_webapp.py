@@ -182,7 +182,8 @@ class WebTest(unittest.TestCase):
         c = Client(self.port)
         page = c.call("GET", "/evaluacion", raw=True)[1].decode()
         data = json.loads(re.search(r'id="ev">(.*?)</script>', page, re.S).group(1))
-        self.assertTrue(set(data["fines"]) - {"otro"} <= set(data["countries"]) <= set(homepage.PLACES))
+        self.assertLessEqual(set(data["countries"]), set(homepage.PLACES))
+        self.assertNotRegex(page.lower(), r"\bmultas?\b|\butm\b")             # informs without scaring
         lenses = [q["lens"] for q in data["questions"] if "lens" in q]
         self.assertEqual({k: lenses.count(k) for k in lenses}, {key: 2 for key, *_ in data["lenses"]})
         self.assertTrue(all(q["todo"] for q in data["questions"] if "lens" in q))

@@ -31,7 +31,7 @@
     const gaps = D.questions.filter(q => q.lens), sum = gaps.reduce((t, q) => t + got[q.id], 0);
     const load = D.questions.filter(q => !q.lens).reduce((t, q) => t + got[q.id], 0);
     const risk = sum / (gaps.length * 2) * .6 + load / 4 * .4, lv = !sum || risk < .3 ? 0 : risk < .6 ? 1 : 2, missing = gaps.filter(q => got[q.id] > 0);
-    const name = D.countries[got.pais], fine = D.fines[name] || D.fines.otro;
+    const name = D.countries[got.pais];
     const h = el("h1", "", D.levels[lv][0]); h.tabIndex = -1;
     const scale = el("div", "scale l" + lv, null, el("i"), el("i"), el("i"));
     scale.setAttribute("aria-hidden", "true");
@@ -43,15 +43,6 @@
       lenses.append(el("div", "s" + k, null, el("h3", "", title), el("b", "", D.states[k]), el("p", "", texts[k])));
     }
 
-    const money = el("div", "fine", null, el("h2", "", fine.title));
-    if (fine.bars) {
-      const ul = el("div", "stairs"), max = Math.max(...fine.bars.map(b => b[1]));
-      fine.bars.forEach(([n, v, big, small]) => { const i = el("i"); i.style.width = v / max * 100 + "%"; ul.append(el("div", "", null, el("span", "", n), el("div", "", null, i), el("b", "", big), el("small", "", small))); });
-      money.append(ul);
-    } else if (fine.big) money.append(el("p", "bigf", fine.big));
-    fine.text.forEach(t => money.append(el("p", "", t)));
-    if (fine.links.length) money.append(el("p", "meta", "Fuentes: ", ...fine.links.flatMap(([n, u], i) => { const a = el("a", "", n); a.href = u; a.rel = "noopener"; return i ? [" · ", a] : [a]; })));
-
     const first = missing.map((q, i) => [q, i]).sort((x, y) => got[y[0].id] - got[x[0].id] || x[1] - y[1]).slice(0, 3).map(x => x[0]);
     const todo = el("div", "todo", null, el("h2", "", first.length ? "Por dónde empezar" : "Manténgalo así"));
     if (first.length) todo.append(el("ol", "", null, ...first.map(q => el("li", "", null, el("h3", "", q.todo[0]), el("p", "", q.todo[1])))));
@@ -62,7 +53,7 @@
     const again = el("button", "lnk", "Responder de nuevo"); again.type = "button";
     again.onclick = () => { at = 0; for (const k in got) { delete got[k]; delete picked[k]; } res.hidden = true; $("#evq").hidden = false; ask(true); scrollTo(0, 0); };
     const end = el("div", "next", null, el("h2", "", got.uso ? "La auditoría responde lo primero: qué IA usa su gente y dónde está el riesgo." : "Confirme con datos lo que cree saber."), el("div", "ctas", null, go, pr), again);
-    res.firstElementChild.replaceChildren(top, lenses, el("div", "duo", null, money, todo), end, el("p", "meta", D.note));
+    res.firstElementChild.replaceChildren(top, lenses, todo, end, el("p", "meta", D.note));
     $("#evq").hidden = true; res.hidden = false; scrollTo(0, 0); h.focus({ preventScroll: true });
   }
   ask(false);
