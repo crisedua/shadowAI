@@ -129,11 +129,15 @@ class WebTest(unittest.TestCase):
         self.assertEqual(c.call("POST", "/api/upload?job=" + "b" * 32 + "&seq=0&name=x.log", b"data", RAW)[0], 401)
         status, home, resp = c.call("GET", "/", raw=True)
         self.assertEqual(status, 200)
-        self.assertIn("Descubra qué herramientas", home.decode())
-        self.assertIn("El problema y cómo se resuelve", home.decode())
-        self.assertIn(f"127.0.0.1:{self.port} /ruta/a/los/logs".encode(), home)
+        self.assertIn("¿Qué datos de sus clientes terminan en la IA?", home.decode())
         self.assertIn(b'href="/app?lang=es"', home)
-        self.assertIn("no demuestra que se haya compartido información confidencial", home.decode())
+        text = re.sub(r"<(style|script).*?</\1>|<[^>]+>", " ", home.decode(), flags=re.S).lower()
+        for word in ("firewall", "proxy", "python", "logs"):                    # written for managers; IT has its own page
+            self.assertNotIn(word, text)
+        sheet = c.call("GET", "/ficha-ti", raw=True)[1].decode()
+        self.assertIn(f"127.0.0.1:{self.port} /ruta/a/los/logs", sheet)
+        self.assertIn("no demuestra que se haya compartido información confidencial", sheet)
+        self.assertIn('id="dd"', c.call("GET", "/demostracion", raw=True)[1].decode())
         for path in set(re.findall(r'(?:src|href)="(/[^"#]*)"', home.decode())):
             status, data, resp = c.call("GET", path, raw=True)
             self.assertEqual(status, 200, path)
@@ -148,7 +152,7 @@ class WebTest(unittest.TestCase):
     def test_audit_request_form(self):
         from urllib.parse import urlencode
         c, form = Client(self.port), {"Content-Type": "application/x-www-form-urlencoded"}
-        ok = {"nombre": "Ana <b>Pérez</b>", "empresa": "Acme", "correo": "ana@acme.cl", "modalidad": "100% local", "mensaje": "FortiGate", "acepto": "1"}
+        ok = {"nombre": "Ana <b>Pérez</b>", "empresa": "Acme", "correo": "ana@acme.cl", "pais": "Chile", "mensaje": "Ley 21.719", "acepto": "1"}
         send = lambda data, **h: c.call("POST", "/solicitar", urlencode(data).encode(), {**form, **h}, raw=True)
         host = f"127.0.0.1:{self.port}"
         status, page, _ = send({**ok, "correo": "ana"})
@@ -166,12 +170,18 @@ class WebTest(unittest.TestCase):
         self.assertEqual(beta.call("POST", "/api/requests/remove", {"id": "x"})[0], 403)
         admin = self._signed_in(self.admin)
         rows = admin.call("GET", "/api/requests")[1]["requests"]
-        self.assertEqual([(r["empresa"], r["modalidad"]) for r in rows], [("Acme", "100% local")])
+        self.assertEqual([(r["empresa"], r["pais"]) for r in rows], [("Acme", "Chile")])
         codes = [send(ok)[0] for _ in range(W.REQUESTS_PER_HOUR)]
         self.assertEqual(codes[-1], 429)
         for r in admin.call("GET", "/api/requests")[1]["requests"]:
             admin.call("POST", "/api/requests/remove", {"id": r["id"]})
         self.assertEqual(admin.call("GET", "/api/requests")[1]["requests"], [])
+
+    def test_chile_card_counts_down_and_then_says_in_force(self):
+        import datetime
+        from shadowai import homepage
+        self.assertIn("10 días", homepage.render(datetime.date(2027, 10, 5)))
+        self.assertIn("Ya rige", homepage.render(datetime.date(2027, 10, 15)))
 
     def test_privacy_page_shows_only_configured_identity(self):
         from unittest import mock

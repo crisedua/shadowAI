@@ -268,8 +268,12 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
             if path == "/healthz":
                 raise Reply(200, {"ok": True, "version": __version__})
             if method == "GET" and path in ("/", "/index.html"):
+                raise public_page(homepage.render())
+            if method == "GET" and path == "/demostracion":
+                raise public_page(homepage.render_demo())
+            if method == "GET" and path == "/ficha-ti":
                 origin = ("https://" if secure_cookie else "http://") + re.sub(r"[^\w.:-]", "", environ.get("HTTP_HOST", "your-portal"))
-                raise public_page(homepage.render(origin))
+                raise public_page(homepage.render_it(origin))
             if method == "GET" and path == "/privacidad":
                 raise public_page(homepage.render_privacy(retention))
             if method == "GET" and path == "/solicitar":
@@ -342,7 +346,7 @@ def make_app(database_url=None, retention_days=None, max_upload_mb=None, secure_
         clean = lambda k, n: re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", " ", form.get(k, "")).strip()[:n]
         data = {k: clean(k, n) for k, _, _, n, _ in homepage.FIELDS}
         data.update(tamano=form.get("tamano", "") if form.get("tamano") in homepage.SIZES else "",
-                    modalidad=form.get("modalidad") if form.get("modalidad") in homepage.MODES else homepage.MODES[0], mensaje=clean("mensaje", 1500))
+                    pais=form.get("pais", "") if form.get("pais") in homepage.PLACES else "", mensaje=clean("mensaje", 1500))
         done = Reply(303, "", "text/plain", {"Location": "/solicitar?ok=1"})
         fail = lambda code, text: public_page(homepage.render_request(data, text), code, "no-store")
         if form.get("sitio"):                                   # hidden field: only robots fill it
@@ -713,7 +717,7 @@ x.onclick=async()=>{if(confirm(L.confirm)){await api("/api/delete",{job:j.id});j
 function cred(n,o){const c=$("cred");c.textContent=L.cl_cred.replace("{n}",n).replace("{u}",o.user).replace("{p}",o.password);c.hidden=false}
 async function requests(){const tb=$("reqs");tb.textContent="";if(!me||!me.admin)return;let q;try{q=(await api("/api/requests")).requests}catch(e){return}tb.textContent="";$("noreq").hidden=q.length>0;
 for(const x of q){const r=document.createElement("tr");cell(r,new Date(x.created*1000).toLocaleString());cell(r,x.empresa+(x.tamano?" · "+x.tamano:""));const c=cell(r,x.nombre);c.append(document.createElement("br"));
-const m=document.createElement("a");m.href="mailto:"+encodeURIComponent(x.correo).replace("%40","@");m.textContent=x.correo;c.append(m);if(x.telefono)c.append(document.createElement("br"),x.telefono);cell(r,x.modalidad+(x.mensaje?": "+x.mensaje:""));
+const m=document.createElement("a");m.href="mailto:"+encodeURIComponent(x.correo).replace("%40","@");m.textContent=x.correo;c.append(m);if(x.telefono)c.append(document.createElement("br"),x.telefono);cell(r,[x.pais||x.modalidad,x.mensaje].filter(Boolean).join(": "));
 const a=cell(r);const d=document.createElement("a");d.className="del";d.textContent=L.del;d.onclick=async()=>{if(confirm(L.rq_x)){await api("/api/requests/remove",{id:x.id});requests()}};a.append(d);tb.append(r)}}
 function clients(){const tb=$("clients");tb.textContent="";if(!me||!me.admin)return;for(const c of me.clients){const r=document.createElement("tr");cell(r,c.name);cell(r,c.user);cell(r,c.audits);
 const a=cell(r);a.style.whiteSpace="nowrap";const x=document.createElement("a");x.textContent=L.cl_reset;x.onclick=async()=>{cred(c.name,await api("/api/clients/reset",{user:c.user}))};
